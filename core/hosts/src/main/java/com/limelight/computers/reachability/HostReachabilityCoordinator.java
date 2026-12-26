@@ -11,6 +11,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Races all distinct endpoints and returns the first validated response.
@@ -44,9 +46,16 @@ public final class HostReachabilityCoordinator {
     }
 
     private final ExecutorService executor;
+    private final long timeoutNanos;
 
     public HostReachabilityCoordinator(ExecutorService executor) {
+        this(executor, 5500);
+    }
+
+    HostReachabilityCoordinator(ExecutorService executor, long timeoutMs) {
         this.executor = Objects.requireNonNull(executor, "executor");
+        if (timeoutMs <= 0) throw new IllegalArgumentException("Invalid probe timeout");
+        this.timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs);
     }
 
     public <T> Result<T> probe(
@@ -66,14 +75,24 @@ public final class HostReachabilityCoordinator {
                 new ExecutorCompletionService<>(executor);
         ArrayList<Future<Result<T>>> futures =
                 new ArrayList<>(endpoints.size());
+        long deadline = System.nanoTime() + timeoutNanos;
         try {
             for (HostEndpoint endpoint : endpoints) {
-                futures.add(completions.submit(() ->
-                        runProbe(endpoint, probe)));
+                if (Thread.interrupted()) throw new InterruptedException();
+                try {
+                    futures.add(completions.submit(() -> runProbe(endpoint, probe)));
+                } catch (RejectedExecutionException full) {
+                    // Still consume any successful in-flight response. Never run
+                    // network work inline on the thread enforcing the deadline.
+                    break;
+                }
             }
 
-            for (int remaining = endpoints.size(); remaining > 0; remaining--) {
-                Result<T> result = getCompletion(completions.take());
+            for (int remaining = futures.size(); remaining > 0; remaining--) {
+                Future<Result<T>> completed = completions.poll(
+                        Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (completed == null) return null;
+                Result<T> result = getCompletion(completed);
                 if (result != null) {
                     return result;
                 }
@@ -81,10 +100,10 @@ public final class HostReachabilityCoordinator {
             return null;
         }
         finally {
-            probe.cancel();
             for (Future<?> future : futures) {
                 future.cancel(true);
             }
+            probe.cancel();
         }
     }
 
@@ -106,10 +125,12 @@ public final class HostReachabilityCoordinator {
         try {
             return future.get();
         }
-        catch (CancellationException | ExecutionException error) {
-            throw new IllegalStateException(
-                    "Endpoint probe did not publish a completion",
-                    error);
+        catch (CancellationException error) {
+            return null;
+        }
+        catch (ExecutionException error) {
+            if (error.getCause() instanceof Error) throw (Error) error.getCause();
+            return null;
         }
     }
 }

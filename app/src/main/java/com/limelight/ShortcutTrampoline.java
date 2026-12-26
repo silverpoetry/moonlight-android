@@ -27,8 +27,6 @@ import com.limelight.stream.launch.android.AndroidPreparedStreamSession;
 import com.limelight.stream.launch.android.AndroidStreamPreparationFailurePresenter;
 import com.limelight.stream.launch.android.AndroidStreamSessionCoordinator;
 import com.limelight.stream.launch.android.StreamInitialOrientation;
-import com.limelight.ui.stream.AndroidStreamConnectionMessages;
-import com.limelight.ui.stream.StreamConnectionMessages;
 import com.limelight.ui.hosts.HostServiceBindingController;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.Dialog;
@@ -364,12 +362,15 @@ public class ShortcutTrampoline extends Activity {
                 (MoonlightApplication) getApplication();
         AndroidStreamSessionCoordinator coordinator =
                 application.getStreamSessionCoordinator();
+        if (coordinator.isBusy()) {
+            showConnectionFailure();
+            return;
+        }
         AndroidStreamLaunchProgress progress =
                 application.getStreamLaunchProgress();
         AndroidStreamLaunchProgress.Session progressSession =
                 progress.begin(this);
-        StreamConnectionMessages messages =
-                AndroidStreamConnectionMessages.create(this);
+
         AndroidStreamSessionCoordinator.BeginResult begin =
                 coordinator.begin(
                         this,
@@ -377,8 +378,7 @@ public class ShortcutTrampoline extends Activity {
                         new AndroidStreamSessionCoordinator.Listener() {
                             @Override
                             public void onProgress(String message) {
-                                progressSession.updateMessage(
-                                        messages.stageStarting(message));
+                                progressSession.updateMessage(message);
                             }
 
                             @Override
@@ -391,15 +391,19 @@ public class ShortcutTrampoline extends Activity {
                                     coordinator.cancel(sessionToken);
                                     return;
                                 }
-                                intentStack.add(
-                                        AndroidStreamLaunchIntentFactory
-                                                .create(
-                                                        ShortcutTrampoline.this,
-                                                        request,
-                                                        sessionToken,
-                                                        initialOrientation));
-                                startActivities(intentStack.toArray(
-                                        new Intent[0]));
+                                try {
+                                    intentStack.add(AndroidStreamLaunchIntentFactory.create(
+                                            ShortcutTrampoline.this, request, sessionToken,
+                                            initialOrientation));
+                                    startActivities(intentStack.toArray(new Intent[0]));
+                                } catch (RuntimeException error) {
+                                    LimeLog.warning("Could not open the stream Activity", error);
+                                    coordinator.cancel(sessionToken);
+                                    preparingSessionToken = null;
+                                    progress.finish(progressSession);
+                                    showConnectionFailure();
+                                    return;
+                                }
                                 preparingSessionToken = null;
                                 finish();
                             }
@@ -424,6 +428,14 @@ public class ShortcutTrampoline extends Activity {
         }
         preparingSessionToken = begin.getSessionToken();
         progressSession.bindSessionToken(preparingSessionToken);
+        progressSession.setCancelAction(() -> {
+            if (preparingSessionToken != null) {
+                coordinator.cancel(preparingSessionToken);
+                preparingSessionToken = null;
+                progress.finish(progressSession);
+                finish();
+            }
+        });
     }
 
     private void showMissingComputer() {
@@ -607,6 +619,7 @@ public class ShortcutTrampoline extends Activity {
                     .getStreamSessionCoordinator()
                     .cancel(preparingSessionToken);
             preparingSessionToken = null;
+            ((MoonlightApplication) getApplication()).getStreamLaunchProgress().finishFor(this);
         }
         releaseServiceConnection();
         super.onDestroy();

@@ -63,6 +63,7 @@ public final class ClipboardFileDownloader {
                 transferId, originId, cancellationSignal);
         FileManifest manifest = FileManifest.decode(encoded);
         Map<String, DocumentFile> documents = new HashMap<>();
+        Map<String, String> storedNames = new HashMap<>();
         List<TopLevelItem> topLevelItems = new ArrayList<>();
         List<DownloadedFile> downloadedFiles = new ArrayList<>();
         long transferred = 0;
@@ -105,45 +106,36 @@ public final class ClipboardFileDownloader {
                             entry.type == FileManifest.TYPE_DIRECTORY));
                 }
                 documents.put(entry.path, document);
+                String storedName = document.getName();
+                storedNames.put(entry.path, storedName == null ? displayName : storedName);
 
                 if (entry.type != FileManifest.TYPE_REGULAR) {
                     continue;
                 }
-                downloadedFiles.add(new DownloadedFile(
-                        document,
-                        entry.path));
+                downloadedFiles.add(new DownloadedFile(entry.path));
 
                 try (OutputStream output = context.getContentResolver()
                         .openOutputStream(document.getUri(), "w")) {
                     if (output == null) {
                         throw new IOException("Unable to open " + displayName);
                     }
-                    long offset = 0;
-                    while (offset < entry.size) {
-                        int length = (int)Math.min(
-                                FileManifest.MAX_CHUNK_BYTES, entry.size - offset);
-                        throwIfCanceled(cancellationSignal);
-                        byte[] chunk = http.downloadClipboardFileChunk(
-                                transferId,
-                                originId,
-                                index,
-                                offset,
-                                length,
-                                cancellationSignal);
-                        throwIfCanceled(cancellationSignal);
-                        output.write(chunk);
-                        offset += chunk.length;
-                        transferred += chunk.length;
-                        if (listener != null) {
-                            listener.onProgress(transferred, manifest.totalFileBytes);
-                        }
-                    }
+                    final long completedBeforeFile = transferred;
+                    final long[] lastProgressMs = {0};
+                    http.downloadClipboardFile(transferId, originId, index, entry.size,
+                            output, cancellationSignal, bytes -> {
+                                long now = android.os.SystemClock.elapsedRealtime();
+                                if (listener != null && (bytes == entry.size || now - lastProgressMs[0] >= 100)) {
+                                    lastProgressMs[0] = now;
+                                    listener.onProgress(completedBeforeFile + bytes, manifest.totalFileBytes);
+                                }
+                            });
+                    transferred += entry.size;
                     output.flush();
                 }
             }
 
             commitTopLevelItems(root, topLevelItems, cancellationSignal);
-            return createResult(topLevelItems, downloadedFiles);
+            return createResult(topLevelItems, downloadedFiles, storedNames, cancellationSignal);
         } catch (Throwable error) {
             deleteTopLevelItems(topLevelItems);
             if (error instanceof OperationCanceledException) {
@@ -187,17 +179,47 @@ public final class ClipboardFileDownloader {
 
     private static ClipboardFileDownloadResult createResult(
             List<TopLevelItem> topLevelItems,
-            List<DownloadedFile> downloadedFiles) {
+            List<DownloadedFile> downloadedFiles,
+            Map<String, String> storedNames,
+            CancellationSignal cancellationSignal) throws IOException {
+        Map<String, DocumentFile> committedRoots = new HashMap<>();
+        for (TopLevelItem item : topLevelItems) {
+            committedRoots.put(item.requestedName, item.document);
+        }
+        // Some SAF providers encode the parent path in every document ID.
+        // Renaming a staging directory invalidates its descendants' old URIs.
+        // Resolve against the committed roots, indexing each directory once.
+        Map<String, Map<String, DocumentFile>> childIndexes = new HashMap<>();
         List<ClipboardFileDownloadResult.ShareableFile> shareableFiles =
                 new ArrayList<>(downloadedFiles.size());
         for (DownloadedFile downloadedFile : downloadedFiles) {
-            String displayName = downloadedFile.document.getName();
+            throwIfCanceled(cancellationSignal);
+            String[] segments = downloadedFile.requestedPath.split("/");
+            String prefix = segments[0];
+            DocumentFile document = committedRoots.get(prefix);
+            for (int index = 1; index < segments.length && document != null; index++) {
+                Map<String, DocumentFile> children = childIndexes.get(prefix);
+                if (children == null) {
+                    children = new HashMap<>();
+                    for (DocumentFile child : document.listFiles()) {
+                        throwIfCanceled(cancellationSignal);
+                        children.put(child.getName(), child);
+                    }
+                    childIndexes.put(prefix, children);
+                }
+                prefix += "/" + segments[index];
+                document = children.get(storedNames.get(prefix));
+            }
+            if (document == null || !document.isFile()) {
+                throw new IOException("Committed file is unavailable: " + downloadedFile.requestedPath);
+            }
+            String displayName = document.getName();
             if (displayName == null || displayName.trim().isEmpty()) {
                 displayName = leafName(downloadedFile.requestedPath);
             }
             shareableFiles.add(
                     new ClipboardFileDownloadResult.ShareableFile(
-                            downloadedFile.document.getUri(),
+                            document.getUri(),
                             displayName,
                             inferMimeType(displayName)));
         }
@@ -277,13 +299,9 @@ public final class ClipboardFileDownloader {
     }
 
     private static final class DownloadedFile {
-        final DocumentFile document;
         final String requestedPath;
 
-        DownloadedFile(
-                DocumentFile document,
-                String requestedPath) {
-            this.document = document;
+        DownloadedFile(String requestedPath) {
             this.requestedPath = requestedPath;
         }
     }

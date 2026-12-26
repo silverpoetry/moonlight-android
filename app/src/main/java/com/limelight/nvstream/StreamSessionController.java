@@ -137,6 +137,17 @@ public final class StreamSessionController implements NvConnectionListener {
     }
 
     @Override
+    public void hostStageStarting(HostStage stage) {
+        NvConnectionListener listener;
+        synchronized (stateLock) {
+            listener = getDelegateLocked(SessionState.STARTING);
+        }
+        if (listener != null) {
+            listener.hostStageStarting(stage);
+        }
+    }
+
+    @Override
     public void stageStarting(String stage) {
         NvConnectionListener currentDelegate;
         synchronized (stateLock) {

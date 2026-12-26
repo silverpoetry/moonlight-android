@@ -363,7 +363,7 @@ public class AppView extends BaseActivity {
 
                 // Don't care about other computers
                 if (!snapshot.getRecord().getIdentity().getId()
-                        .equals(hostId)) {
+                        .equals(hostId) || binder.getHost(hostId) != snapshot) {
                     return;
                 }
 
@@ -381,21 +381,18 @@ public class AppView extends BaseActivity {
 
                 HostConnectionState connectionState =
                         snapshot.getConnectionState();
-                if (connectionState.getReachability() ==
-                        HostConnectionState.Reachability.OFFLINE) {
-                    // The PC is unreachable now
-                    AppView.this.runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!hostPollingLifecycle.owns(startToken)) {
-                                return;
-                            }
-                            // Display a toast to the user and quit the activity
-                            UiToast.makeText(AppView.this, getResources().getText(R.string.lost_connection), UiToast.LENGTH_SHORT).show();
-                            finish();
+                // Keep the browser and its polling subscription alive across a
+                // temporary loss. Only a fresh online observation can revoke pairing.
+                runOnUiThread(() -> {
+                    if (hostPollingLifecycle.owns(startToken) && applicationScreenRenderer != null) {
+                        HostRuntimeSnapshot latest = binder.getHost(hostId);
+                        if (latest != null) {
+                            applicationScreenRenderer.setOffline(latest.getConnectionState()
+                                    .getReachability() == HostConnectionState.Reachability.OFFLINE);
                         }
-                    });
-
+                    }
+                });
+                if (connectionState.getReachability() != HostConnectionState.Reachability.ONLINE) {
                     return;
                 }
 
@@ -408,6 +405,12 @@ public class AppView extends BaseActivity {
                         @Override
                         public void run() {
                             if (!hostPollingLifecycle.owns(startToken)) {
+                                return;
+                            }
+                            HostRuntimeSnapshot latest = binder.getHost(hostId);
+                            if (latest == null ||
+                                    latest.getConnectionState().getReachability() != HostConnectionState.Reachability.ONLINE ||
+                                    latest.getConnectionState().getPairingStatus() == HostConnectionState.PairingStatus.PAIRED) {
                                 return;
                             }
                             // Disable shortcuts referencing this PC for now
@@ -538,6 +541,10 @@ public class AppView extends BaseActivity {
         hostBindingController = HostServiceBindingController.create(
                 this::runOnUiThread);
         streamLauncher = new AndroidStreamLauncher(this);
+        streamLauncher.setRefreshHosts(() -> {
+            ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+            if (binder != null && inForeground) binder.refreshHosts();
+        });
         autoReconnectController =
                 new AndroidStreamAutoReconnectController(
                         ((MoonlightApplication) getApplication())
@@ -554,6 +561,14 @@ public class AppView extends BaseActivity {
         applicationScreenRenderer = new ApplicationScreenRenderer(
                 this,
                 new ApplicationScreenRenderer.Listener() {
+                    @Override
+                    public void onRefreshRequested() {
+                        ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+                        if (binder != null && hostId != null) {
+                            binder.invalidateHostState(hostId);
+                        }
+                    }
+
                     @Override
                     public void onBackRequested() {
                         finish();
@@ -716,6 +731,12 @@ public class AppView extends BaseActivity {
         stopComputerUpdates();
     }
 
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (streamLauncher != null) streamLauncher.onOwnerStopped();
+    }
+
     private void tryAutoReconnect() {
         if (!inForeground ||
                 managerBinder == null ||
@@ -753,6 +774,11 @@ public class AppView extends BaseActivity {
                     this,
                     R.string.error_manager_not_running,
                     UiToast.LENGTH_LONG).show();
+            return;
+        }
+        if (targetHost.getConnectionState().getReachability() != HostConnectionState.Reachability.ONLINE) {
+            binder.invalidateHostState(hostId);
+            UiToast.makeText(this, R.string.host_checking, UiToast.LENGTH_SHORT).show();
             return;
         }
         hostSnapshot = targetHost;

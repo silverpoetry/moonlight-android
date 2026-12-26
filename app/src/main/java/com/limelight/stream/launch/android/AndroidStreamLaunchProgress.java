@@ -91,6 +91,10 @@ public final class AndroidStreamLaunchProgress {
             indicator.setMessage(message);
         }
 
+        public void setCancelAction(Runnable action) {
+            indicator.setCancelAction(action);
+        }
+
         public void setFinishOnCancelEnabled(boolean enabled) {
             indicator.setFinishOnCancelEnabled(enabled);
         }

@@ -23,6 +23,37 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class HostReachabilityCoordinatorTest {
     @Test
+    public void missingCompletionCancelsBatchAndNextPollCanRecover() throws Exception {
+        HostReachabilityCoordinator bounded = new HostReachabilityCoordinator(probeExecutor, 150);
+        CountDownLatch never = new CountDownLatch(1);
+        CountDownLatch cancel = new CountDownLatch(1);
+        Future<?> result = callerExecutor.submit(() -> bounded.probe(
+                HostReachabilityPlan.create(local, null, null, null),
+                new HostReachabilityCoordinator.Probe<String>() {
+                    public String probe(HostEndpoint endpoint) {
+                        await(never);
+                        return "late";
+                    }
+                    public void cancel() {
+                        cancel.countDown();
+                    }
+                }));
+        assertNull(result.get(2, TimeUnit.SECONDS));
+        assertEquals(0, cancel.getCount());
+        assertEquals("new route", bounded.probe(HostReachabilityPlan.create(
+                local, null, null, null), endpoint -> "new route").getValue());
+    }
+
+    @Test
+    public void saturatedExecutorCannotBlockThePollerOrRunIoInline() throws Exception {
+        ExecutorService unavailable = Executors.newSingleThreadExecutor();
+        unavailable.shutdownNow();
+        HostReachabilityCoordinator bounded = new HostReachabilityCoordinator(unavailable, 100);
+        assertNull(bounded.probe(HostReachabilityPlan.create(local, null, null, null),
+                endpoint -> { throw new AssertionError("Unexpected inline I/O"); }));
+    }
+
+    @Test
     public void canceledBatchReleasesTransportBeforeNextForegroundProbe() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch transportCanceled = new CountDownLatch(1);

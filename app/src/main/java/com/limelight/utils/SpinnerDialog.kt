@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,10 +36,26 @@ class SpinnerDialog private constructor(
 ) : Runnable, DialogInterface.OnCancelListener {
     private var progress: android.app.Dialog? = null
     private var messageText by mutableStateOf(initialMessage)
-    private var finishOnCancelEnabled = finish
+    private var cancelEnabled by mutableStateOf(finish)
+    private var cancelCallback by mutableStateOf<Runnable?>(null)
+    private var closed = false
 
     fun dismiss() {
-        activity.runOnUiThread(this)
+        activity.runOnUiThread {
+            if (closed) return@runOnUiThread
+            closed = true
+            val dialog = progress
+            progress = null
+            cancelCallback = null
+            synchronized(rundownDialogs) { rundownDialogs.remove(this) }
+            dialog?.takeIf { it.isShowing }?.dismiss()
+        }
+    }
+
+    fun setCancelAction(action: Runnable?) {
+        activity.runOnUiThread {
+            if (!closed) cancelCallback = action
+        }
     }
 
     fun setMessage(message: String) {
@@ -46,8 +63,8 @@ class SpinnerDialog private constructor(
     }
 
     fun setFinishOnCancelEnabled(enabled: Boolean) {
-        finishOnCancelEnabled = enabled
         activity.runOnUiThread {
+            cancelEnabled = enabled
             progress?.let { dialog ->
                 if (finish) {
                     dialog.setCancelable(enabled)
@@ -58,19 +75,12 @@ class SpinnerDialog private constructor(
     }
 
     override fun run() {
-        if (activity.isFinishing) return
-        if (progress != null) {
-            val dialog = progress
-            progress = null
-            synchronized(rundownDialogs) { rundownDialogs.remove(this) }
-            dialog?.takeIf { it.isShowing }?.dismiss()
-            return
-        }
+        if (closed || progress != null || activity.isFinishing || activity.isDestroyed) return
 
         val dialog = ComponentDialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setOnCancelListener(this)
-        dialog.setCancelable(finish && finishOnCancelEnabled)
+        dialog.setCancelable(finish && cancelEnabled)
         dialog.setCanceledOnTouchOutside(false)
         val content = ComposeView(activity).apply {
             setViewCompositionStrategy(
@@ -85,12 +95,17 @@ class SpinnerDialog private constructor(
                             horizontalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
                             CircularProgressIndicator()
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(title, style = MaterialTheme.typography.titleLarge)
                                 Text(
                                     text = messageText,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            if (cancelCallback != null && cancelEnabled) {
+                                TextButton(onClick = { dialog.cancel() }) {
+                                    Text(activity.getString(android.R.string.cancel))
+                                }
                             }
                         }
                     }
@@ -113,10 +128,14 @@ class SpinnerDialog private constructor(
     }
 
     override fun onCancel(dialog: DialogInterface) {
+        if (closed || progress !== dialog) return
+        closed = true
+        val action = cancelCallback
+        cancelCallback = null
         synchronized(rundownDialogs) { rundownDialogs.remove(this) }
         progress = null
-        if (finish && finishOnCancelEnabled) {
-            activity.finish()
+        if (finish && cancelEnabled) {
+            if (action != null) action.run() else activity.finish()
         }
     }
 
@@ -140,10 +159,7 @@ class SpinnerDialog private constructor(
                     rundownDialogs.removeAll(it.toSet())
                 }
             }
-            matches.forEach { spinner ->
-                spinner.progress?.takeIf { it.isShowing }?.dismiss()
-                spinner.progress = null
-            }
+            matches.forEach { it.dismiss() }
         }
     }
 }

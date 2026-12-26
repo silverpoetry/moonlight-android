@@ -13,8 +13,9 @@ import android.os.CancellationSignal;
 
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.io.InterruptedIOException;
+import java.util.concurrent.TimeUnit;
+import com.limelight.nvstream.NvConnectionListener.HostStage;
 import java.nio.ByteBuffer;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -74,6 +75,8 @@ public class NvConnection implements StreamSessionConnection,
     private boolean startRequested;
     private boolean stopRequested;
     private Thread startThread;
+    private NvHTTP preparingHttp;
+    private volatile HostStage hostStage = HostStage.CHECK_HOST;
     private ConnectionLeaseManager.Lease bridgeLease;
     private volatile boolean useAbsoluteMousePosition;
     private final MicrophoneUplinkController
@@ -210,7 +213,9 @@ public class NvConnection implements StreamSessionConnection,
     }
 
     public void setAbsoluteMousePositionMode(boolean enabled) {
-        useAbsoluteMousePosition = enabled;
+        synchronized (mousePositionLock) {
+            useAbsoluteMousePosition = enabled;
+        }
     }
 
     public void onWindowFocusChanged(boolean hasFocus) {
@@ -242,6 +247,7 @@ public class NvConnection implements StreamSessionConnection,
     @Override
     public void stop() {
         Thread pendingStart;
+        NvHTTP pendingHttp;
         ConnectionLeaseManager.Lease ownedLease;
         synchronized (connectionLifecycleLock) {
             if (stopRequested) {
@@ -249,27 +255,40 @@ public class NvConnection implements StreamSessionConnection,
             }
             stopRequested = true;
             pendingStart = startThread;
+            pendingHttp = preparingHttp;
+            // Do not race a release followed by another connection acquiring the bridge.
+            if (bridgeLease != null) {
+                MoonBridge.interruptConnection();
+            }
             ownedLease = bridgeLease;
         }
 
+        if (pendingHttp != null) {
+            pendingHttp.cancelPendingRequests();
+        }
         if (pendingStart != null &&
                 pendingStart != Thread.currentThread()) {
             pendingStart.interrupt();
         }
 
-        stopMicUplink();
+        try {
+            stopMicUplink();
+        } catch (RuntimeException error) {
+            LimeLog.warning("Unable to stop the microphone uplink", error);
+        }
 
         if (ownedLease != null) {
-            // Only the NvConnection that owns the common-c lease may interrupt
-            // or stop the process-global bridge.
-            MoonBridge.interruptConnection();
-
             synchronized (MoonBridge.class) {
                 if (ownsBridgeLease(ownedLease)) {
-                    stopClipboardSync();
-                    MoonBridge.stopConnection();
-                    MoonBridge.cleanupBridge();
-                    releaseBridgeLease(ownedLease);
+                    try {
+                        stopClipboardSync();
+                    } finally {
+                        try {
+                            MoonBridge.stopConnection();
+                        } finally {
+                            cleanupBridge(ownedLease);
+                        }
+                    }
                 }
             }
         }
@@ -326,21 +345,25 @@ public class NvConnection implements StreamSessionConnection,
         expectedLease.close();
     }
 
+    private void cleanupBridge(ConnectionLeaseManager.Lease lease) {
+        try {
+            MoonBridge.cleanupBridge();
+        } finally {
+            releaseBridgeLease(lease);
+        }
+    }
+
     private void waitForStartThread(Thread pendingStart) {
         if (pendingStart == null ||
                 pendingStart == Thread.currentThread()) {
             return;
         }
 
-        boolean interrupted = false;
-        while (pendingStart.isAlive()) {
-            try {
-                pendingStart.join();
-            } catch (InterruptedException error) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
+        try {
+            // HTTP/DNS cancellation is best effort. A late worker still checks
+            // stopRequested before it can acquire the process-global bridge.
+            pendingStart.join(1500);
+        } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
         }
     }
@@ -389,32 +412,7 @@ public class NvConnection implements StreamSessionConnection,
         return started;
     }
 
-    private InetAddress resolveServerAddress() throws IOException {
-        // Try to find an address that works for this host
-        InetAddress[] addrs = InetAddress.getAllByName(context.serverAddress.address);
-        for (InetAddress addr : addrs) {
-            try (Socket s = new Socket()) {
-                s.setSoLinger(true, 0);
-                s.connect(new InetSocketAddress(addr, context.serverAddress.port), 1000);
-                return addr;
-            } catch (IOException e) {
-                LimeLog.warning(
-                        "Resolved host address was unreachable",
-                        e);
-            }
-        }
-
-        // If we made it here, we didn't manage to find a working address. If DNS returned any
-        // address, we'll use the first available address and hope for the best.
-        if (addrs.length > 0) {
-            return addrs[0];
-        }
-        else {
-            throw new IOException("No addresses found for "+context.serverAddress);
-        }
-    }
-
-    private int detectServerConnectionType() {
+    private int detectServerConnectionType(InetAddress serverAddress) {
         ConnectivityManager connMgr = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         Network activeNetwork = connMgr.getActiveNetwork();
         if (activeNetwork != null) {
@@ -434,19 +432,7 @@ public class NvConnection implements StreamSessionConnection,
 
             // Check if the server address is on-link
             LinkProperties linkProperties = connMgr.getLinkProperties(activeNetwork);
-            if (linkProperties != null) {
-                InetAddress serverAddress;
-                try {
-                    serverAddress = resolveServerAddress();
-                } catch (IOException e) {
-                    LimeLog.warning(
-                            "Unable to resolve the host for VPN detection",
-                            e);
-
-                    // We can't decide without being able to resolve the server address
-                    return StreamConfiguration.STREAM_CFG_AUTO;
-                }
-
+            if (linkProperties != null && serverAddress != null) {
                 // If the address is in the NAT64 prefix, always treat it as remote
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     IpPrefix nat64Prefix = linkProperties.getNat64Prefix();
@@ -493,8 +479,17 @@ public class NvConnection implements StreamSessionConnection,
         return StreamConfiguration.STREAM_CFG_AUTO;
     }
 
+    private void entering(HostStage next) throws InterruptedIOException {
+        if (isStopRequested() || Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("Stream preparation canceled");
+        }
+        hostStage = next;
+        context.connListener.hostStageStarting(next);
+    }
+
     private NvHTTP startApp() throws XmlPullParserException, IOException
     {
+        entering(HostStage.CHECK_HOST);
         NvHTTP h = new NvHTTP(
                 context.serverAddress,
                 context.httpsPort,
@@ -502,6 +497,13 @@ public class NvConnection implements StreamSessionConnection,
                 context.serverCert,
                 cryptoProvider);
 
+        h.trackPendingRequests();
+        synchronized (connectionLifecycleLock) {
+            if (stopRequested) {
+                throw new InterruptedIOException("Stream preparation canceled");
+            }
+            preparingHttp = h;
+        }
         String serverInfo = h.getServerInfo(true);
 
         context.serverAppVersion = h.getServerVersion(serverInfo);
@@ -560,7 +562,7 @@ public class NvConnection implements StreamSessionConnection,
 
         // We will perform some connection type detection if the caller asked for it
         if (context.streamConfig.getRemote() == StreamConfiguration.STREAM_CFG_AUTO) {
-            context.negotiatedRemoteStreaming = detectServerConnectionType();
+            context.negotiatedRemoteStreaming = detectServerConnectionType(h.getConnectedAddress());
             context.negotiatedPacketSize =
                     context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_REMOTE ?
                             1024 : context.streamConfig.getMaxPacketSize();
@@ -590,6 +592,7 @@ public class NvConnection implements StreamSessionConnection,
         if (h.getCurrentGame(serverInfo) != 0) {
             try {
                 if (h.getCurrentGame(serverInfo) == app.getAppId()) {
+                    entering(HostStage.RESUME);
                     if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
                         context.connListener.displayMessage("Failed to resume existing session");
                         return null;
@@ -626,6 +629,7 @@ public class NvConnection implements StreamSessionConnection,
     protected boolean quitAndLaunch(NvHTTP h, ConnectionContext context) throws IOException,
             XmlPullParserException {
         try {
+            entering(HostStage.QUIT_APP);
             if (!h.quitApp()) {
                 context.connListener.displayMessage("Failed to quit previous session! You must quit it manually");
                 return false;
@@ -647,7 +651,7 @@ public class NvConnection implements StreamSessionConnection,
 
     private boolean launchNotRunningApp(NvHTTP h, ConnectionContext context)
             throws IOException, XmlPullParserException {
-        // Launch the app since it's not running
+        entering(HostStage.START_APP);
         if (!h.launchApp(context, "launch", context.streamConfig.getApp().getAppId(), context.negotiatedHdr)) {
             context.connListener.displayMessage("Failed to launch application");
             return false;
@@ -691,7 +695,7 @@ public class NvConnection implements StreamSessionConnection,
             if (isStopRequested()) {
                 return;
             }
-            context.connListener.stageStarting(appName);
+
 
             NvHTTP sessionHttp;
             try {
@@ -703,7 +707,11 @@ public class NvConnection implements StreamSessionConnection,
                     context.connListener.stageFailed(appName, 0, 0);
                     return;
                 }
-                context.connListener.stageComplete(appName);
+                synchronized (connectionLifecycleLock) {
+                    preparingHttp = null;
+                }
+                sessionHttp.finishTrackingRequests();
+                entering(HostStage.WAIT_FOR_BRIDGE);
             } catch (HostHttpResponseException error) {
                 if (!isStopRequested()) {
                     LimeLog.warning(
@@ -719,12 +727,7 @@ public class NvConnection implements StreamSessionConnection,
                     LimeLog.warning(
                             "Stream launch request failed",
                             error);
-                    context.connListener.displayMessage(error.getMessage());
-                    context.connListener.stageFailed(
-                            appName,
-                            MoonBridge.ML_PORT_FLAG_TCP_47984 |
-                                    MoonBridge.ML_PORT_FLAG_TCP_47989,
-                            0);
+                    connectionListener.stageFailed("host-network", 0, 0);
                 }
                 return;
             }
@@ -734,7 +737,13 @@ public class NvConnection implements StreamSessionConnection,
 
             ConnectionLeaseManager.Lease acquiredLease;
             try {
-                acquiredLease = CONNECTION_LEASES.acquire();
+                acquiredLease = CONNECTION_LEASES.tryAcquire(5, TimeUnit.SECONDS);
+                if (acquiredLease == null) {
+                    if (!isStopRequested()) {
+                        connectionListener.stageFailed("bridge-timeout", 0, 0);
+                    }
+                    return;
+                }
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
                 if (!isStopRequested()) {
@@ -777,8 +786,15 @@ public class NvConnection implements StreamSessionConnection,
                                         suppressInitialClipboardPublish);
                         clipboardSyncController.start();
                     }
+                    if (isStopRequested()) {
+                        return;
+                    }
+                    // Use the peer selected by the authenticated launch response.
+                    // Re-resolving a multi-address hostname here can hit another host
+                    // or block in getaddrinfo() while holding the global bridge.
+                    InetAddress peer = sessionHttp.getConnectedAddress();
                     int result = MoonBridge.startConnection(
-                            context.serverAddress.address,
+                            peer != null ? peer.getHostAddress() : context.serverAddress.address,
                             context.serverAppVersion,
                             context.serverGfeVersion,
                             context.rtspSessionUrl,
@@ -806,17 +822,31 @@ public class NvConnection implements StreamSessionConnection,
                             context.streamConfig
                                     .getAdaptiveInputThrottlingDisabled());
                     bridgeStarted = result == 0;
+                    if (!bridgeStarted && !isStopRequested()) {
+                        // Early native validation failures may have no stage callback.
+                        // StreamSessionController suppresses duplicate terminal events.
+                        connectionListener.stageFailed("connection", 0, result);
+                    }
                 } finally {
                     if (!bridgeStarted &&
                             ownsBridgeLease(acquiredLease)) {
-                        stopClipboardSync();
-                        MoonBridge.cleanupBridge();
-                        releaseBridgeLease(acquiredLease);
+                        try {
+                            stopClipboardSync();
+                        } finally {
+                            cleanupBridge(acquiredLease);
+                        }
                     }
                 }
             }
+        } catch (RuntimeException error) {
+            if (!isStopRequested()) {
+                LimeLog.warning("Stream preparation failed at " + hostStage +
+                        " (" + error.getClass().getSimpleName() + ")");
+                connectionListener.stageFailed("connection", 0, 0);
+            }
         } finally {
             synchronized (connectionLifecycleLock) {
+                preparingHttp = null;
                 if (startThread == Thread.currentThread()) {
                     startThread = null;
                 }
@@ -937,7 +967,17 @@ public class NvConnection implements StreamSessionConnection,
     public void sendMouseButtonDown(final byte mouseButton)
     {
         if (!isMonkey) {
-            MoonBridge.sendMouseButton(MouseButtonPacket.PRESS_EVENT, mouseButton);
+            synchronized (mousePositionLock) {
+                // A second client may have moved the shared desktop cursor since
+                // our last motion. Preserve this client's visible absolute position.
+                if (useAbsoluteMousePosition && isValidMouseReference(mouseReferenceWidth, mouseReferenceHeight)) {
+                    MoonBridge.sendMousePosition(
+                            (short) Math.round(normalizedMouseX * (mouseReferenceWidth - 1)),
+                            (short) Math.round(normalizedMouseY * (mouseReferenceHeight - 1)),
+                            (short) mouseReferenceWidth, (short) mouseReferenceHeight);
+                }
+                MoonBridge.sendMouseButton(MouseButtonPacket.PRESS_EVENT, mouseButton);
+            }
         }
     }
 

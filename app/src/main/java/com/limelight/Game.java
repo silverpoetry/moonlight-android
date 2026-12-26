@@ -379,7 +379,13 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         preparedSession = streamSessionCoordinator.claim(
                 getIntent().getStringExtra(
                         AndroidStreamLaunchContract
-                                .EXTRA_SESSION_TOKEN));
+                                .EXTRA_SESSION_TOKEN),
+                () -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        UiToast.makeText(this, R.string.conn_preparation_timeout, UiToast.LENGTH_SHORT).show();
+                        finish();
+                    }
+                });
         if (preparedSession == null) {
             LimeLog.severe(
                     "Stream Activity started without a prepared session");

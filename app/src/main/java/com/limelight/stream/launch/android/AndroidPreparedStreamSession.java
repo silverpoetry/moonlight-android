@@ -46,9 +46,13 @@ import java.util.Objects;
  */
 public final class AndroidPreparedStreamSession implements AutoCloseable {
     public interface Listener {
+        void onHostStage(NvConnectionListener.HostStage stage);
+
         void onProgress(String message);
 
         void onReady(AndroidPreparedStreamSession session);
+
+        void onAttached(AndroidPreparedStreamSession session);
 
         void onFailure(
                 AndroidPreparedStreamSession session,
@@ -90,6 +94,14 @@ public final class AndroidPreparedStreamSession implements AutoCloseable {
 
         static Failure handoffTimedOut() {
             return new Failure("handoff", 0, 0, null);
+        }
+
+        static Failure networkChanged() {
+            return new Failure("network-changed", 0, 0, null);
+        }
+
+        static Failure preparationTimedOut() {
+            return new Failure("preparation-timeout", 0, 0, null);
         }
     }
 
@@ -268,6 +280,7 @@ public final class AndroidPreparedStreamSession implements AutoCloseable {
         performanceRelay.attach(performanceObserver);
         eventRelay.attach(streamObserver);
         stagingSurface.close();
+        listener.onAttached(this);
     }
 
     @MainThread
@@ -287,12 +300,21 @@ public final class AndroidPreparedStreamSession implements AutoCloseable {
             }
             state = State.CLOSED;
         }
-        mediaResourceOwner.prepareVideoForStop();
-        sessionController.destroy();
-        mediaResourceOwner.releaseStartResources();
-        mediaResourceOwner.destroy();
-        stagingSurface.close();
-        wifiLockController.destroy();
+        try {
+            mediaResourceOwner.prepareVideoForStop();
+        } finally {
+            try {
+                sessionController.destroy();
+                mediaResourceOwner.releaseStartResources();
+                mediaResourceOwner.destroy();
+            } finally {
+                try {
+                    stagingSurface.close();
+                } finally {
+                    wifiLockController.destroy();
+                }
+            }
+        }
     }
 
     public String getToken() {
@@ -402,6 +424,15 @@ public final class AndroidPreparedStreamSession implements AutoCloseable {
     private final class PreparationObserver
             implements NvConnectionListener {
         private long stageStartedNanos;
+
+        @Override
+        public void hostStageStarting(HostStage stage) {
+            mainHandler.post(() -> {
+                if (getState() == State.PREPARING) {
+                    listener.onHostStage(stage);
+                }
+            });
+        }
 
         @Override
         public void stageStarting(String stage) {

@@ -25,16 +25,33 @@ public final class AndroidStreamPreparationFailurePresenter {
     public static void present(
             Activity activity,
             AndroidPreparedStreamSession.Failure failure) {
+        present(activity, failure, () -> true);
+    }
+
+    @MainThread
+    static void present(
+            Activity activity,
+            AndroidPreparedStreamSession.Failure failure,
+            java.util.function.BooleanSupplier stillCurrent) {
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(failure, "failure");
         if (activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
-        if ("handoff".equals(failure.getStage())) {
+        if ("network-changed".equals(failure.getStage())) {
+            Dialog.displayDialog(activity, activity.getString(R.string.conn_error_title),
+                    activity.getString(R.string.conn_network_changed), false);
+            return;
+        }
+        if ("handoff".equals(failure.getStage()) ||
+                "preparation-timeout".equals(failure.getStage()) ||
+                "bridge-timeout".equals(failure.getStage()) ||
+                "host-network".equals(failure.getStage())) {
             Dialog.displayDialog(
                     activity,
                     activity.getString(R.string.conn_error_title),
-                    activity.getString(R.string.conn_error_msg),
+                    activity.getString("host-network".equals(failure.getStage())
+                            ? R.string.conn_host_unreachable : R.string.conn_preparation_timeout),
                     false);
             return;
         }
@@ -55,7 +72,7 @@ public final class AndroidStreamPreparationFailurePresenter {
                     if (detail != null && !detail.trim().isEmpty()) {
                         message = detail + "\n\n" + message;
                     }
-                    if (!activity.isFinishing() &&
+                    if (stillCurrent.getAsBoolean() && !activity.isFinishing() &&
                             !activity.isDestroyed()) {
                         Dialog.displayDialog(
                                 activity,

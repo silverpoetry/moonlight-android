@@ -26,6 +26,7 @@ public final class AndroidMdnsDiscoverySource
     private DiscoveryService.DiscoveryBinder binder;
     private boolean bound;
     private boolean closed;
+    private int requestedPeriodMs;
 
     public AndroidMdnsDiscoverySource(
             Context context,
@@ -39,10 +40,7 @@ public final class AndroidMdnsDiscoverySource
                 new Intent(this.context, DiscoveryService.class),
                 this,
                 Context.BIND_AUTO_CREATE);
-        if (!bound) {
-            throw new IllegalStateException(
-                    "Unable to bind host discovery service");
-        }
+        if (!bound) listener.onDiscoveryFailure();
     }
 
     @Override
@@ -55,7 +53,7 @@ public final class AndroidMdnsDiscoverySource
             }
             binder = (DiscoveryService.DiscoveryBinder) service;
             binder.setListener(createListener());
-            stateLock.notifyAll();
+            if (requestedPeriodMs > 0) startIfBound();
         }
     }
 
@@ -63,16 +61,14 @@ public final class AndroidMdnsDiscoverySource
     public void onServiceDisconnected(ComponentName componentName) {
         synchronized (stateLock) {
             binder = null;
-            stateLock.notifyAll();
         }
     }
 
     @Override
     public void awaitReady() throws InterruptedException {
         synchronized (stateLock) {
-            while (binder == null && !closed) {
-                stateLock.wait();
-            }
+            // Saved and manual hosts do not require mDNS. Queue discovery until
+            // the asynchronous service binding succeeds, even after a rebind.
             if (closed) {
                 throw new IllegalStateException(
                         "Host discovery source is closed");
@@ -87,13 +83,16 @@ public final class AndroidMdnsDiscoverySource
                     "Invalid discovery query period");
         }
         synchronized (stateLock) {
-            requireBinder().startDiscovery(queryPeriodMs);
+            if (closed) throw new IllegalStateException("Host discovery source is closed");
+            requestedPeriodMs = queryPeriodMs;
+            startIfBound();
         }
     }
 
     @Override
     public void stop() {
         synchronized (stateLock) {
+            requestedPeriodMs = 0;
             if (binder != null) {
                 binder.stopDiscovery();
             }
@@ -112,7 +111,6 @@ public final class AndroidMdnsDiscoverySource
                 binder.setListener(null);
                 binder = null;
             }
-            stateLock.notifyAll();
         }
         if (bound) {
             context.unbindService(this);
@@ -120,16 +118,13 @@ public final class AndroidMdnsDiscoverySource
         }
     }
 
-    private DiscoveryService.DiscoveryBinder requireBinder() {
-        if (closed) {
-            throw new IllegalStateException(
-                    "Host discovery source is closed");
+    private void startIfBound() {
+        if (binder == null) return;
+        try {
+            binder.startDiscovery(requestedPeriodMs);
+        } catch (RuntimeException unavailable) {
+            listener.onDiscoveryFailure();
         }
-        if (binder == null) {
-            throw new IllegalStateException(
-                    "Host discovery source is not ready");
-        }
-        return binder;
     }
 
     private MdnsDiscoveryListener createListener() {

@@ -22,6 +22,7 @@ Moonlight for Android 建立在 Moonlight 社区长期维护的代码和协议�
 | 组件 | 版本 | 用途 | 许可证位置 |
 | --- | --- | --- | --- |
 | OpenSSL | 3.5.7 LTS | TLS 与协议加密 | `app/src/main/assets/third_party_licenses/openssl-3.5.7.txt` |
+| [Conscrypt Android](https://github.com/google/conscrypt/tree/2.10.0) | 2.10.0 | GameStream 双向 TLS 和混合密钥交换 | `app/src/main/assets/third_party_licenses/conscrypt-2.10.0.txt` |
 | libopus | 1.6.1 | 串流音频解码与麦克风编码 | `app/src/main/assets/third_party_licenses/libopus-1.6.1.txt` |
 | ShieldControllerExtensions | 1.0.1 | NVIDIA SHIELD 手柄扩展 | `app/src/main/assets/third_party_licenses/shield-controller-extensions-1.0.1.txt` |
 

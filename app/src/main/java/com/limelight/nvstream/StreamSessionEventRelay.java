@@ -18,6 +18,8 @@ public final class StreamSessionEventRelay implements NvConnectionListener {
 
     private NvConnectionListener observer;
     private boolean connected;
+    private Integer termination;
+    private NvConnectionListener replaying;
     private HdrEvent hdrEvent;
     private CursorEvent cursorEvent;
 
@@ -32,25 +34,41 @@ public final class StreamSessionEventRelay implements NvConnectionListener {
         Objects.requireNonNull(newObserver, "newObserver");
         HdrEvent hdrSnapshot;
         CursorEvent cursorSnapshot;
-        boolean connectedSnapshot;
+        Integer ended;
+        boolean replayConnected;
         synchronized (lock) {
             observer = newObserver;
+            replayConnected = connected;
+            // Deliver a concurrent disconnect after the cached startup events,
+            // without calling into UI code while holding the transport lock.
+            replaying = replayConnected ? newObserver : null;
+            ended = termination;
             hdrSnapshot = hdrEvent;
             cursorSnapshot = cursorEvent;
-            connectedSnapshot = connected;
         }
 
         // Cursor and HDR may be reported during transport startup. Replay
         // them before connectionStarted() so the presentation owner can cache
         // the initial state before exposing the stream Surface.
-        if (hdrSnapshot != null) {
-            hdrSnapshot.dispatch(newObserver);
+        if (ended != null) {
+            newObserver.connectionTerminated(ended);
+            return;
         }
-        if (cursorSnapshot != null) {
-            cursorSnapshot.dispatch(newObserver);
-        }
-        if (connectedSnapshot) {
+        try {
+            if (hdrSnapshot != null) hdrSnapshot.dispatch(newObserver);
+            if (cursorSnapshot != null) cursorSnapshot.dispatch(newObserver);
+            synchronized (lock) {
+                if (!replayConnected || observer != newObserver || termination != null) return;
+            }
             newObserver.connectionStarted();
+        } finally {
+            if (replayConnected) {
+                synchronized (lock) {
+                    if (replaying == newObserver) replaying = null;
+                    ended = observer == newObserver ? termination : null;
+                }
+                if (ended != null) newObserver.connectionTerminated(ended);
+            }
         }
     }
 
@@ -59,7 +77,16 @@ public final class StreamSessionEventRelay implements NvConnectionListener {
         synchronized (lock) {
             if (observer == expectedObserver) {
                 observer = null;
+                replaying = null;
             }
+        }
+    }
+
+    @Override
+    public void hostStageStarting(HostStage stage) {
+        NvConnectionListener target = observer();
+        if (target != null) {
+            target.hostStageStarting(stage);
         }
     }
 
@@ -91,8 +118,9 @@ public final class StreamSessionEventRelay implements NvConnectionListener {
     public void connectionStarted() {
         NvConnectionListener target;
         synchronized (lock) {
+            if (termination != null || connected) return;
             connected = true;
-            target = observer;
+            target = replaying == null ? observer : null;
         }
         if (target != null) {
             target.connectionStarted();
@@ -101,7 +129,13 @@ public final class StreamSessionEventRelay implements NvConnectionListener {
 
     @Override
     public void connectionTerminated(int errorCode) {
-        NvConnectionListener target = observer();
+        NvConnectionListener target;
+        synchronized (lock) {
+            if (termination != null) return;
+            termination = errorCode;
+            connected = false;
+            target = replaying == null ? observer : null;
+        }
         if (target != null) {
             target.connectionTerminated(errorCode);
         }

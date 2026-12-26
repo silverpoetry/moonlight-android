@@ -615,8 +615,11 @@ public class MediaCodecHelper {
                     safeSet(videoFormat, "vendor.mtk.vdec.drop.nonref.frame", 0);
                     safeSet(videoFormat, "vendor.mtk.vdec.frame-drop.policy", 0);
 
-                    // Standard Android hints
-                    safeSet(videoFormat, MediaFormat.KEY_OPERATING_RATE, (int) Short.MAX_VALUE);
+                    // Plan decoder resources with headroom above the negotiated stream rate.
+                    // Low-latency options independently control buffering and output latency.
+                    safeSet(videoFormat, MediaFormat.KEY_OPERATING_RATE,
+                            videoFormat.getInteger(MediaFormat.KEY_FRAME_RATE) +
+                                    videoFormat.getInteger(MediaFormat.KEY_FRAME_RATE) / 2);
                     safeSet(videoFormat, MediaFormat.KEY_PRIORITY, 0);
                 }
                 setNewOption = true;

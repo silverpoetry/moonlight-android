@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ class ApplicationScreenRenderer(
     private var listener: Listener?,
 ) {
     interface Listener {
+        fun onRefreshRequested()
         fun onBackRequested()
         fun onAppRequested(app: AppView.AppObject)
         fun onAppMenuRequested(app: AppView.AppObject, artwork: Bitmap?)
@@ -70,6 +72,7 @@ class ApplicationScreenRenderer(
         val adapter: AppGridAdapter?,
         val loading: Boolean,
         val revision: Int,
+        val offline: Boolean = false,
     )
 
     private var state: State by mutableStateOf(
@@ -109,6 +112,10 @@ class ApplicationScreenRenderer(
         state = state.copy(loading = true)
     }
 
+    fun setOffline(offline: Boolean) {
+        state = state.copy(offline = offline)
+    }
+
     fun destroy() {
         listener = null
         composeView?.disposeComposition()
@@ -120,8 +127,26 @@ class ApplicationScreenRenderer(
         MoonlightScreen(
             title = state.title,
             onBack = { listener?.onBackRequested() },
+            actions = {
+                IconButton(onClick = { listener?.onRefreshRequested() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_m3_restart),
+                        contentDescription = stringResource(R.string.applist_refresh_msg),
+                    )
+                }
+            },
         ) { padding ->
             when {
+                state.offline -> Column(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(stringResource(R.string.error_pc_offline))
+                    TextButton(onClick = { listener?.onRefreshRequested() }) {
+                        Text(stringResource(R.string.host_check_again))
+                    }
+                }
                 state.loading -> Box(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentAlignment = Alignment.Center,

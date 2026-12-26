@@ -12,6 +12,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.function.LongConsumer;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.StringReader;
@@ -55,6 +57,7 @@ import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
 import com.limelight.nvstream.ConnectionContext;
 import com.limelight.transfer.FileManifest;
+import com.limelight.transfer.FileStreamCopy;
 import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.utils.RazerUtils;
@@ -81,6 +84,18 @@ public class NvHTTP {
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
 
+    // Bound the entire call, including TLS and slow partial responses. Pairing has
+    // its own lifecycle because waiting for a user to enter a PIN is intentional.
+    static OkHttpClient sessionClient(OkHttpClient base, String verb) {
+        int seconds = "launch".equals(verb) ? 120 : "resume".equals(verb) ? 15 : 30;
+        return base.newBuilder()
+                .callTimeout(seconds, TimeUnit.SECONDS)
+                .readTimeout(seconds, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .followRedirects(false)
+                .build();
+    }
+
     // Print URL and content to logcat on debug builds
     private static boolean verbose = BuildConfig.DEBUG;
 
@@ -97,15 +112,28 @@ public class NvHTTP {
     private X509KeyManager keyManager;
     private volatile X509Certificate serverCert;
     private final NvHttpTlsState tlsState = new NvHttpTlsState();
+    private final NvHttpTlsState fileTlsState = new NvHttpTlsState();
+    private OkHttpClient fileTransferClient;
 
     private String clientName;
     private final java.util.Set<Call> pendingCalls =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean requestsCanceled;
     private boolean trackPendingRequests;
+    private volatile InetAddress connectedAddress;
+
+    /** The actual direct peer selected by the last successful control request. */
+    public InetAddress getConnectedAddress() {
+        return connectedAddress;
+    }
 
     public void trackPendingRequests() {
         trackPendingRequests = true;
+    }
+
+    public void finishTrackingRequests() {
+        trackPendingRequests = false;
+        pendingCalls.clear();
     }
 
     /** Cancels only requests created by this transport instance. */
@@ -123,6 +151,9 @@ public class NvHTTP {
     void setServerCert(X509Certificate serverCert) {
         this.serverCert = serverCert;
         tlsState.invalidate();
+        fileTlsState.invalidate();
+        fileTlsState.setSessionReuseEnabled("1");
+        if (fileTransferClient != null) { fileTransferClient.connectionPool().evictAll(); }
     }
 
     private static X509TrustManager getDefaultTrustManager() {
@@ -225,7 +256,17 @@ public class NvHTTP {
                 .proxy(Proxy.NO_PROXY)
                 .build();
 
+        fileTransferClient = httpClientLongConnectTimeout.newBuilder()
+                .connectionPool(new ConnectionPool(4, 60, TimeUnit.SECONDS))
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build();
+        fileTlsState.setSessionReuseEnabled("1");
+
         httpClientShortConnectTimeout = httpClientLongConnectTimeout.newBuilder()
+                .callTimeout(4, TimeUnit.SECONDS)
                 .connectTimeout(SHORT_CONNECTION_TIMEOUT, TimeUnit.MILLISECONDS)
                 .build();
 
@@ -458,7 +499,7 @@ public class NvHTTP {
     }
 
     private OkHttpClient withClientTls(OkHttpClient client) {
-        return tlsState.apply(client, keyManager, trustManager);
+        return (client == fileTransferClient ? fileTlsState : tlsState).apply(client, keyManager, trustManager);
     }
 
     private HttpUrl getCompleteUrl(HttpUrl baseUrl, String path, String query) {
@@ -492,7 +533,23 @@ public class NvHTTP {
         final long requestStarted = BuildConfig.DEBUG ? System.nanoTime() : 0;
         HttpUrl completeUrl = getCompleteUrl(baseUrl, path, query);
         Request request = new Request.Builder().url(completeUrl).get().build();
-        Call call = withClientTls(client).newCall(request);
+        if (client == httpClientLongConnectTimeout &&
+                ("serverinfo".equals(path) || "applist".equals(path))) {
+            client = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build();
+        }
+        if (requestsCanceled || Thread.currentThread().isInterrupted()) {
+            throw new java.io.InterruptedIOException("Control request canceled");
+        }
+        // Capture the route only for control traffic. File transfers have independent
+        // connection pools and must not change the address selected for streaming.
+        Call call = withClientTls(client).newBuilder().addNetworkInterceptor(chain -> {
+            InetAddress peer = chain.connection().route().socketAddress().getAddress();
+            Response response = chain.proceed(chain.request());
+            if (response.isSuccessful()) {
+                connectedAddress = peer;
+            }
+            return response;
+        }).build().newCall(request);
         if (trackPendingRequests) {
             pendingCalls.add(call);
         }
@@ -517,7 +574,7 @@ public class NvHTTP {
         }
         
         if (response.code() == 404) {
-            throw new FileNotFoundException(completeUrl.toString());
+            throw new FileNotFoundException(completeUrl.encodedPath());
         }
         else {
             throw new HostHttpResponseException(response.code(), response.message());
@@ -531,9 +588,10 @@ public class NvHTTP {
     private String openHttpConnectionToString(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
         final long requestStarted = BuildConfig.DEBUG ? System.nanoTime() : 0;
         try {
-            ResponseBody resp = openHttpConnection(client, baseUrl, path, query);
-            String respString = resp.string();
-            resp.close();
+            String respString;
+            try (ResponseBody resp = openHttpConnection(client, baseUrl, path, query)) {
+                respString = resp.string();
+            }
             if (BuildConfig.DEBUG) {
                 // Query strings contain session keys; timing identifies only the operation.
                 LimeLog.info("HTTP timing " + path + ": complete=" +
@@ -880,7 +938,7 @@ public class NvHTTP {
             }
         }
 
-        String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), verb,
+        String xmlStr = openHttpConnectionToString(sessionClient(httpClientLongConnectTimeout, verb), getHttpsUrl(true), verb,
             "appid=" + appId +
             "&mode=" + context.negotiatedWidth + "x" + context.negotiatedHeight + "x" + fps +
             "&additionalStates=1&sops=" + (enableSops ? 1 : 0) +
@@ -906,7 +964,7 @@ public class NvHTTP {
     }
     
     public boolean quitApp() throws IOException, XmlPullParserException {
-        String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), "cancel");
+        String xmlStr = openHttpConnectionToString(sessionClient(httpClientLongConnectTimeout, "cancel"), getHttpsUrl(true), "cancel");
         if (getXmlString(xmlStr, "cancel", true).equals("0")) {
             return false;
         }
@@ -937,18 +995,18 @@ public class NvHTTP {
     static String formatRequestForVerboseLog(
             HttpUrl completeUrl,
             String path) {
-        if (!"pair".equals(path)) {
-            return completeUrl.toString();
-        }
-
-        return completeUrl.newBuilder()
-                .query(null)
-                .build() + "?<pairing parameters redacted>";
+        // Never log a query, even on failure. Launch and resume carry the stream key.
+        String route = completeUrl.newBuilder().username("").password("")
+                .query(null).fragment(null).build().toString();
+        return "pair".equals(path) ? route + "?<pairing parameters redacted>" : route;
     }
 
     static String formatResponseForVerboseLog(
             String path,
             String responseBody) {
+        if ("launch".equals(path) || "resume".equals(path)) {
+            return "<session response redacted>";
+        }
         if (!"pair".equals(path)) {
             return responseBody;
         }
@@ -1126,9 +1184,7 @@ public class NvHTTP {
                 .post(RequestBody.create(new byte[0], null))
                 .header("X-Clipboard-Origin", Long.toUnsignedString(originId))
                 .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build();
+        OkHttpClient client = fileTransferClient;
 
         try (ClipboardHttpResponse clipboardResponse =
                      executeClipboardCall(
@@ -1187,9 +1243,7 @@ public class NvHTTP {
                 .get()
                 .header("X-Clipboard-Origin", Long.toUnsignedString(originId))
                 .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(90, TimeUnit.SECONDS)
-                .build();
+        OkHttpClient client = fileTransferClient;
 
         try (ClipboardHttpResponse clipboardResponse =
                      executeClipboardCall(
@@ -1225,70 +1279,38 @@ public class NvHTTP {
         }
     }
 
-    public byte[] downloadClipboardFileChunk(String id, long originId,
-                                             int fileIndex, long offset,
-                                             int length) throws IOException {
-        return downloadClipboardFileChunk(
-                id, originId, fileIndex, offset, length, null);
-    }
-
-    public byte[] downloadClipboardFileChunk(
-            String id,
-            long originId,
-            int fileIndex,
-            long offset,
-            int length,
-            CancellationSignal cancellationSignal) throws IOException {
-        if (!isCanonicalUuid(id) || originId == 0 || fileIndex < 0 ||
-                offset < 0 || length <= 0 ||
-                length > FileManifest.MAX_CHUNK_BYTES) {
-            throw new IOException("Invalid clipboard file range");
+    /** Streams one immutable manifest file; TLS authenticates the data and exact length detects truncation. */
+    public void downloadClipboardFile(String id, long originId, int fileIndex, long size,
+            OutputStream output, CancellationSignal cancellationSignal, LongConsumer progress) throws IOException {
+        if (!isCanonicalUuid(id) || originId == 0 || fileIndex < 0 || size < 0) {
+            throw new IOException("Invalid clipboard file request");
         }
-
         HttpUrl url = getHttpsUrl(true).newBuilder()
-                .addPathSegments("api/v2/clipboard/files")
-                .addPathSegment(id)
-                .addPathSegment(Integer.toString(fileIndex))
-                .addQueryParameter("offset", Long.toString(offset))
-                .addQueryParameter("length", Integer.toString(length))
-                .build();
-        Request request = new Request.Builder()
-                .url(url)
-                .get()
+                .addPathSegments("api/v2/clipboard/files").addPathSegment(id)
+                .addPathSegment(Integer.toString(fileIndex)).addPathSegment("content").build();
+        String etag = "\"" + id + ":" + fileIndex + "\"";
+        Request request = new Request.Builder().url(url).get()
                 .header("X-Clipboard-Origin", Long.toUnsignedString(originId))
-                .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(90, TimeUnit.SECONDS)
-                .build();
-
-        try (ClipboardHttpResponse clipboardResponse =
-                     executeClipboardCall(
-                             client, request, cancellationSignal)) {
-            Response response = clipboardResponse.response;
-            if (!response.isSuccessful()) {
+                .header("If-Match", etag).header("Accept-Encoding", "identity").build();
+        try (ClipboardHttpResponse result = executeClipboardCall(fileTransferClient, request, cancellationSignal)) {
+            Response response = result.response;
+            if (response.code() != 200) {
                 throw new HostHttpResponseException(response.code(), response.message());
             }
-            ResponseBody responseBody = response.body();
-            byte[] responseSha256 = decodeHex(response.header("X-Clipboard-SHA256", ""));
-            long responseOffset;
-            try {
-                responseOffset = Long.parseLong(response.header("X-Clipboard-Offset", "-1"));
-            } catch (NumberFormatException error) {
-                responseOffset = -1;
+            ResponseBody body = response.body();
+            if (body == null || body.contentLength() != size ||
+                    !etag.equals(response.header("ETag")) ||
+                    !Long.toString(size).equals(response.header("X-Clipboard-File-Size")) ||
+                    !"application/octet-stream".equals(response.header("Content-Type")) ||
+                    response.header("Content-Encoding") != null) {
+                throw new IOException("Clipboard file response metadata mismatch");
             }
-            if (responseBody == null ||
-                    responseBody.contentLength() != length ||
-                    responseOffset != offset ||
-                    responseSha256.length != 32) {
-                throw new IOException("Clipboard file chunk metadata mismatch");
-            }
-            byte[] bytes = readResponseBodyBytes(responseBody,
-                    FileManifest.MAX_CHUNK_BYTES);
-            if (bytes.length != length ||
-                    !MessageDigest.isEqual(sha256(bytes), responseSha256)) {
-                throw new IOException("Clipboard file chunk integrity check failed");
-            }
-            return bytes;
+            FileStreamCopy.copy(body.byteStream(), output, size,
+                    () -> { if (cancellationSignal != null) { cancellationSignal.throwIfCanceled(); } },
+                    progress);
+        } catch (IOException error) {
+            if (cancellationSignal != null) { cancellationSignal.throwIfCanceled(); }
+            throw error;
         }
     }
 
@@ -1311,7 +1333,7 @@ public class NvHTTP {
 
         try (Response response = OkHttpCalls.execute(
                 withClientTls(
-                        httpClientShortConnectTimeout).newCall(request))) {
+                        fileTransferClient).newCall(request))) {
             if (!response.isSuccessful() && response.code() != 404) {
                 throw new HostHttpResponseException(
                         response.code(), response.message());
@@ -1409,10 +1431,8 @@ public class NvHTTP {
                 .header("X-Moonlight-Transfer-Token", token)
                 .header("X-Moonlight-Idempotency-Key", idempotencyKey)
                 .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .build();
+        // Reuse both the TLS session and TCP connection across desktop chunks.
+        OkHttpClient client = fileTransferClient;
 
         try (Response response = OkHttpCalls.execute(
                 withClientTls(client).newCall(request))) {
@@ -1460,10 +1480,8 @@ public class NvHTTP {
                 .header("X-Moonlight-Transfer-Token", token)
                 .header("X-Moonlight-Chunk-SHA256", encodeHex(sha256(bytes)))
                 .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(60, TimeUnit.SECONDS)
-                .writeTimeout(60, TimeUnit.SECONDS)
-                .build();
+        // Reuse both the TLS session and TCP connection across desktop chunks.
+        OkHttpClient client = fileTransferClient;
         try (Response response = OkHttpCalls.execute(
                 withClientTls(client).newCall(request))) {
             if (!response.isSuccessful()) {
@@ -1487,9 +1505,8 @@ public class NvHTTP {
                 .post(RequestBody.create(new byte[0], null))
                 .header("X-Moonlight-Transfer-Token", token)
                 .build();
-        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build();
+        // Reuse both the TLS session and TCP connection across desktop chunks.
+        OkHttpClient client = fileTransferClient;
         try (Response response = OkHttpCalls.execute(
                 withClientTls(client).newCall(request))) {
             if (!response.isSuccessful()) {

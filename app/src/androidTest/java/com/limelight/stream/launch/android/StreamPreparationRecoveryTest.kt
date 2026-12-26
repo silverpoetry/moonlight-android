@@ -1,0 +1,123 @@
+package com.limelight.stream.launch.android
+
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.limelight.MoonlightApplication
+import com.limelight.R
+import com.limelight.computers.model.HostConnectionState
+import com.limelight.computers.model.HostEndpoint
+import com.limelight.computers.model.HostId
+import com.limelight.computers.model.HostIdentity
+import com.limelight.computers.model.HostRecord
+import com.limelight.computers.model.HostRuntimeSnapshot
+import com.limelight.computers.model.PersistedHost
+import com.limelight.nvstream.http.NvApp
+import com.limelight.utils.SpinnerDialog
+import java.net.InetAddress
+import java.net.ServerSocket
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class StreamPreparationRecoveryTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun dismissTwiceNeverShowsTheDialogAgain() {
+        rule.runOnUiThread {
+            val spinner = SpinnerDialog.displayDialog(rule.activity, "Waiting", "Probe", true)
+            spinner.dismiss()
+            spinner.dismiss()
+        }
+        rule.onNodeWithText("Waiting").assertDoesNotExist()
+    }
+
+    @Test fun cancelAndImmediatelyRelaunchOnSilentHost() = exerciseSilentHost(false)
+
+    @Test fun timeoutAndImmediatelyRelaunchOnSilentHost() = exerciseSilentHost(true)
+
+    @Test fun changingDefaultRouteReleasesPreparationOnEmulator() {
+        // Only run on an explicitly selected, disposable emulator.
+        org.junit.Assume.assumeTrue(Build.HARDWARE in setOf("ranchu", "goldfish") &&
+            InstrumentationRegistry.getArguments().getString("testRouteChange") == "true")
+        val manager = rule.activity.getSystemService(ConnectivityManager::class.java)!!
+        fun onWifi() = manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        assertTrue(onWifi())
+        try {
+            exerciseSilentHost(false, switchRoute = true)
+        } finally {
+            wifiCommand("enable")
+            rule.waitUntil(15_000) { onWifi() }
+        }
+    }
+
+    private fun wifiCommand(command: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("svc wifi $command"))
+            .use { it.readBytes() }
+    }
+
+    private fun exerciseSilentHost(waitForTimeout: Boolean, switchRoute: Boolean = false) {
+        val activity = rule.activity
+        val application = activity.application as MoonlightApplication
+        val title = activity.getString(R.string.conn_establishing_title)
+        val cancel = activity.getString(android.R.string.cancel)
+        val launcher = AndroidStreamLauncher(activity)
+        val loopback = InetAddress.getByName("127.0.0.1")
+        ServerSocket(0, 4, loopback).use { server ->
+            server.soTimeout = 5000
+            val endpoint = HostEndpoint(HostEndpoint.Kind.MANUAL, "127.0.0.1", server.localPort)
+            val id = HostId.of("recovery-loopback")
+            val snapshot = HostRuntimeSnapshot(
+                PersistedHost(HostRecord(HostIdentity(id, "Recovery", null), listOf(endpoint), null), null),
+                HostConnectionState(id, HostConnectionState.Reachability.ONLINE,
+                    HostConnectionState.PairingStatus.PAIRED, endpoint, 0, 7), null, false,
+            )
+            try {
+                repeat(2) {
+                    rule.runOnUiThread {
+                        val result = launcher.launch(snapshot, NvApp("app", 7, false), "test")
+                        assertTrue("Launch failed: ${result.failure}", result.isStarted)
+                    }
+                    server.accept().use { socket ->
+                        socket.soTimeout = 2500
+                        val reader = socket.getInputStream().bufferedReader()
+                        assertTrue(reader.readLine().startsWith("GET /serverinfo"))
+                        while (!reader.readLine().isNullOrEmpty()) { }
+                        rule.onNodeWithText(title).assertExists()
+                        if ((waitForTimeout || switchRoute) && it == 0) {
+                            if (switchRoute) wifiCommand("disable")
+                            val error = activity.getString(R.string.conn_error_title)
+                            rule.waitUntil(18_000) {
+                                rule.onAllNodesWithText(error).fetchSemanticsNodes().isNotEmpty()
+                            }
+                            val message = if (switchRoute) R.string.conn_network_changed else R.string.conn_host_unreachable
+                            rule.onNodeWithText(activity.getString(message)).assertExists()
+                            rule.onNodeWithText(activity.getString(android.R.string.ok)).performClick()
+                        } else {
+                            rule.onNodeWithText(cancel).performClick()
+                        }
+                        rule.waitUntil(2000) { !application.streamSessionCoordinator.isBusy }
+                        assertFalse(activity.isFinishing)
+                        rule.onNodeWithText(title).assertDoesNotExist()
+                        try {
+                            assertEquals(-1, reader.read())
+                        } catch (_: java.net.SocketException) {
+                            // A reset is also a valid close.
+                        }
+                    }
+                }
+            } finally {
+                rule.runOnUiThread { launcher.onOwnerDestroyed() }
+            }
+        }
+    }
+}

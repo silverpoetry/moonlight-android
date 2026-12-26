@@ -18,8 +18,8 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        versionName = "12.1-261009"
-        versionCode = 321
+        versionName = "12.1-261219.2"
+        versionCode = 324
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
     }
@@ -196,12 +196,15 @@ dependencies {
 
     androidTestImplementation libs.androidx.test.runner
     androidTestImplementation libs.androidx.test.junit
+    // Compose's transitive Espresso 3.5 uses hidden APIs removed on Android 17.
+    androidTestImplementation libs.androidx.test.espresso.core
     testImplementation libs.junit4
     testImplementation libs.archunit
 
     implementation libs.bundles.bouncycastle
     implementation libs.jcodec
     implementation libs.okhttp
+    implementation libs.conscrypt
     implementation libs.jmdns
     implementation libs.gson
     implementation libs.androidx.activity

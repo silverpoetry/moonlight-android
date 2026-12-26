@@ -6,9 +6,9 @@ import android.content.Intent;
 import com.limelight.LimeLog;
 import com.limelight.MoonlightApplication;
 import com.limelight.R;
+import com.limelight.computers.model.HostConnectionState;
 import com.limelight.computers.model.HostRuntimeSnapshot;
 import com.limelight.nvstream.http.NvApp;
-import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.stream.launch.RecentStreamSession;
 import com.limelight.stream.launch.RecentStreamSessionRepository;
 import com.limelight.stream.launch.StreamLaunchRequest;
@@ -17,8 +17,6 @@ import com.limelight.stream.launch.StreamLaunchUseCase;
 import java.security.cert.CertificateEncodingException;
 import java.util.Objects;
 
-import com.limelight.ui.stream.AndroidStreamConnectionMessages;
-import com.limelight.ui.stream.StreamConnectionMessages;
 import com.limelight.utils.Dialog;
 
 /** Activity-scoped application boundary for admitting a stream launch. */
@@ -59,6 +57,12 @@ public final class AndroidStreamLauncher {
     private final AndroidStreamLaunchProgress progress;
     private final AndroidStreamSessionCoordinator coordinator;
     private String activeSessionToken;
+    private Runnable refreshHosts = () -> {};
+    private long generation;
+
+    public void setRefreshHosts(Runnable refreshHosts) {
+        this.refreshHosts = Objects.requireNonNull(refreshHosts);
+    }
 
     public AndroidStreamLauncher(Activity activity) {
         this(
@@ -85,8 +89,13 @@ public final class AndroidStreamLauncher {
             HostRuntimeSnapshot host,
             NvApp app,
             String uniqueId) {
+        if (activeSessionToken != null || coordinator.isBusy()) {
+            return result(Outcome.ALREADY_STARTING);
+        }
         if (host == null ||
+                host.getConnectionState().getReachability() != HostConnectionState.Reachability.ONLINE ||
                 host.getConnectionState().getActiveEndpoint() == null) {
+            refreshHosts.run();
             return result(Outcome.HOST_UNAVAILABLE);
         }
         if (app == null) {
@@ -111,11 +120,9 @@ public final class AndroidStreamLauncher {
         StreamLaunchUseCase.Result result = useCase.launch(
                 request,
                 acceptedRequest -> {
+                    final long attempt = ++generation;
                     AndroidStreamLaunchProgress.Session session =
                             progress.begin(activity);
-                    StreamConnectionMessages messages =
-                            AndroidStreamConnectionMessages.create(
-                                    activity);
                     AndroidStreamSessionCoordinator.BeginResult begin =
                             coordinator.begin(
                                     activity,
@@ -125,21 +132,7 @@ public final class AndroidStreamLauncher {
                                         @Override
                                         public void onProgress(
                                                 String message) {
-                                            if (acceptedRequest.getAppName().equals(message)) {
-                                                session.updateMessage(activity.getString(
-                                                        R.string.conn_preparing_host_session,
-                                                        acceptedRequest.getAppName()));
-                                                return;
-                                            }
-                                            if (MoonBridge.getStageName(
-                                                    MoonBridge.STAGE_RTSP_HANDSHAKE).equals(message)) {
-                                                session.updateMessage(activity.getString(
-                                                        R.string.conn_negotiating_stream));
-                                                return;
-                                            }
-                                            session.updateMessage(
-                                                    messages.stageStarting(
-                                                            message));
+                                            session.updateMessage(message);
                                         }
 
                                         @Override
@@ -163,6 +156,7 @@ public final class AndroidStreamLauncher {
                                                 return;
                                             }
                                             try {
+                                                session.setFinishOnCancelEnabled(false);
                                                 activity.startActivity(
                                                         AndroidStreamLaunchIntentFactory
                                                                 .create(
@@ -201,15 +195,13 @@ public final class AndroidStreamLauncher {
                                         public void onFailure(
                                                 AndroidPreparedStreamSession
                                                         .Failure failure) {
-                                            if (activeSessionToken != null) {
-                                                activeSessionToken = null;
-                                            }
+                                            if (generation != attempt) return;
+                                            activeSessionToken = null;
                                             progress.finish(session);
                                             useCase.onLaunchFailed();
-                                            AndroidStreamPreparationFailurePresenter
-                                                    .present(
-                                                            activity,
-                                                            failure);
+                                            refreshHosts.run();
+                                            AndroidStreamPreparationFailurePresenter.present(
+                                                    activity, failure, () -> generation == attempt);
                                         }
                                     });
                     if (begin.getOutcome() !=
@@ -225,6 +217,12 @@ public final class AndroidStreamLauncher {
                     }
                     activeSessionToken = begin.getSessionToken();
                     session.bindSessionToken(activeSessionToken);
+                    session.setCancelAction(() -> {
+                        if (attempt == generation && activeSessionToken != null) {
+                            cancelPreparation();
+                            refreshHosts.run();
+                        }
+                    });
                 });
         if (result.getPersistenceFailure() != null) {
             LimeLog.warning(
@@ -252,11 +250,24 @@ public final class AndroidStreamLauncher {
         useCase.onOwnerPaused();
     }
 
+    private void cancelPreparation() {
+        String token = activeSessionToken;
+        if (token == null) return;
+        ++generation;
+        activeSessionToken = null;
+        coordinator.cancel(token);
+        progress.finishFor(activity);
+        useCase.onLaunchFailed();
+    }
+
+    public void onOwnerStopped() {
+        // A successful Activity handoff clears the token before onStop.
+        cancelPreparation();
+    }
+
     public void onOwnerDestroyed() {
-        if (activeSessionToken != null) {
-            coordinator.cancel(activeSessionToken);
-            activeSessionToken = null;
-        }
+        ++generation;
+        cancelPreparation();
         progress.finishFor(activity);
         useCase.onOwnerDestroyed();
     }

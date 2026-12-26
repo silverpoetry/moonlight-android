@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -59,10 +58,9 @@ public class ComputerManagerService extends Service {
     private static final int APPLIST_POLLING_PERIOD_MS = 30000;
     private static final int APPLIST_FAILED_POLLING_RETRY_MS = 2000;
     private static final int MDNS_QUERY_PERIOD_MS = 1000;
-    private static final int OFFLINE_POLL_TRIES = 3;
-    private static final int INITIAL_POLL_TRIES = 2;
+    private static final int FAILED_POLL_RETRY_MS = 500;
     private static final int EMPTY_LIST_THRESHOLD = 3;
-    private static final int POLL_DATA_TTL_MS = 30000;
+    private static final int POLL_DATA_TTL_MS = 5000;
     private static final int ENDPOINT_PROBE_THREADS = 8;
     private static final int ENDPOINT_PROBE_QUEUE_CAPACITY = 32;
     private static final AtomicInteger endpointProbeThreadId =
@@ -108,17 +106,11 @@ public class ComputerManagerService extends Service {
                 HostRepositoryLeaseManager.Lease ignoredRepository =
                         repositoryLease) {
             HostRuntimeSnapshot source;
-            int pollTriesBeforeOffline;
             synchronized (slot.stateLock) {
-                if (!isRegistered(slot)) {
+                if (!isPollingThreadCurrent(slot, Thread.currentThread())) {
                     return false;
                 }
                 source = slot.snapshot;
-                pollTriesBeforeOffline = source.getConnectionState()
-                        .getReachability() ==
-                        HostConnectionState.Reachability.UNKNOWN
-                                ? INITIAL_POLL_TRIES
-                                : OFFLINE_POLL_TRIES;
             }
 
             HostRuntimeObservation observation = pollRuntimeHost(
@@ -127,15 +119,15 @@ public class ComputerManagerService extends Service {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException();
             }
-            if (observation == null &&
-                    offlineCount < pollTriesBeforeOffline) {
+            if (observation == null && offlineCount == 0 &&
+                    source.getConnectionState().getReachability() != HostConnectionState.Reachability.OFFLINE) {
                 // Preserve the last published state during the retry window.
                 return false;
             }
 
             HostRuntimeSnapshot published;
             synchronized (slot.stateLock) {
-                if (!isRegistered(slot)) {
+                if (!isPollingThreadCurrent(slot, Thread.currentThread())) {
                     return false;
                 }
                 HostRuntimeSnapshot current = slot.snapshot;
@@ -148,6 +140,7 @@ public class ComputerManagerService extends Service {
                             current,
                             observation);
                     persistHostMetadata(published);
+                    slot.lastSuccessfulPollMs = SystemClock.elapsedRealtime();
                 }
                 else {
                     published = current.withReachability(
@@ -156,7 +149,13 @@ public class ComputerManagerService extends Service {
                 slot.snapshot = published;
             }
 
-            notifyComputerUpdated(published);
+            if (isPollingThreadCurrent(slot, Thread.currentThread()) && published == slot.snapshot) {
+                ApplistPoller apps = slot.appPoller;
+                if (apps != null && apps.canFetchApps(published) && !apps.canFetchApps(source)) {
+                    apps.pollNow();
+                }
+                notifyComputerUpdated(published);
+            }
             return true;
         }
     }
@@ -207,7 +206,7 @@ public class ComputerManagerService extends Service {
                     expectedExistingSlot.snapshot = published;
                 }
             }
-            notifyComputerUpdated(published);
+            if (expectedExistingSlot != null) notifyComputerUpdated(published);
             return published;
         }
     }
@@ -227,11 +226,10 @@ public class ComputerManagerService extends Service {
                 int offlineCount = 0;
                 while (!isInterrupted() && pollingActive && slot.thread == this) {
                     try {
-                        // Only allow one request to the machine at a time
+                        // Serialize reachability probes with credential-aware admission.
                         slot.networkLock.lockInterruptibly();
                         try {
-                            // stopPolling() may have invalidated this worker
-                            // while it was waiting for an app-list request.
+                            // A network switch may have invalidated this worker while waiting.
                             if (!isPollingThreadCurrent(slot, this)) {
                                 break;
                             }
@@ -240,7 +238,6 @@ public class ComputerManagerService extends Service {
                                 LimeLog.warning("Host is offline (attempt " + offlineCount + ")");
                                 offlineCount++;
                             } else {
-                                slot.lastSuccessfulPollMs = SystemClock.elapsedRealtime();
                                 offlineCount = 0;
                             }
                         }
@@ -249,9 +246,18 @@ public class ComputerManagerService extends Service {
                         }
 
                         // Wait until the next polling interval
-                        Thread.sleep(SERVERINFO_POLLING_PERIOD_MS);
+                        Thread.sleep(offlineCount == 0 ? SERVERINFO_POLLING_PERIOD_MS : FAILED_POLL_RETRY_MS);
                     } catch (InterruptedException e) {
                         break;
+                    } catch (RuntimeException error) {
+                        // A broken metadata response or listener must not permanently
+                        // remove this host's only polling worker.
+                        LimeLog.warning("Host poll failed, retrying", error);
+                        try {
+                            Thread.sleep(SERVERINFO_POLLING_PERIOD_MS);
+                        } catch (InterruptedException interrupted) {
+                            break;
+                        }
                     }
                 }
             }
@@ -392,39 +398,14 @@ public class ComputerManagerService extends Service {
         }
 
         public void invalidateHostState(HostId hostId) {
-            HostRuntimeSlot match = null;
-            synchronized (hostSlots) {
-                for (HostRuntimeSlot slot : hostSlots) {
-                    if (hostId.equals(slot.snapshot.getRecord()
-                            .getIdentity().getId())) {
-                        match = slot;
-                        break;
-                    }
-                }
+            HostRuntimeSlot slot = findHostSlot(hostId.getValue());
+            if (slot != null) {
+                restartPoll(slot, HostConnectionState.Reachability.UNKNOWN);
             }
-            if (match != null) {
-                // Order invalidation after any request already using this
-                // host. Otherwise a late server-info result can immediately
-                // overwrite UNKNOWN and suppress the requested refresh.
-                try {
-                    match.networkLock.lockInterruptibly();
-                }
-                catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-                try {
-                    synchronized (match.stateLock) {
-                        if (isRegistered(match)) {
-                            match.snapshot = match.snapshot.withReachability(
-                                    HostConnectionState.Reachability.UNKNOWN);
-                        }
-                    }
-                }
-                finally {
-                    match.networkLock.unlock();
-                }
-            }
+        }
+
+        public void refreshHosts() {
+            updateAllHostStates(HostConnectionState.Reachability.UNKNOWN);
         }
     }
 
@@ -490,6 +471,8 @@ public class ComputerManagerService extends Service {
                 }
                 ApplistPoller poller = new ApplistPoller(hostId);
                 appListPoller = poller;
+                HostRuntimeSlot slot = poller.getHostSlot();
+                if (slot != null) slot.appPoller = poller;
                 poller.start();
                 return poller;
             }
@@ -880,8 +863,7 @@ public class ComputerManagerService extends Service {
                     null);
         }
 
-        // Once identity is known, serialize the credential-aware probe with
-        // all server-info and app-list traffic for the existing host.
+        // Once identity is known, serialize with existing server-info probes.
         HostRuntimeSlot lockedSlot = match;
         lockedSlot.networkLock.lockInterruptibly();
         try {
@@ -923,6 +905,7 @@ public class ComputerManagerService extends Service {
         LimeLog.info("Host admission completed");
         if (expectedExistingSlot == null) {
             addHostSlot(admitted);
+            notifyComputerUpdated(admitted);
         }
         return true;
     }
@@ -1182,18 +1165,30 @@ public class ComputerManagerService extends Service {
 
         // Monitor for network changes to invalidate our PC state
         networkCallback = new ConnectivityManager.NetworkCallback() {
+            private final DefaultNetworkState<Network> networks = new DefaultNetworkState<>();
+
             @Override
             public void onAvailable(Network network) {
-                LimeLog.info("Resetting PC state for new available network");
-                updateAllHostStates(
-                        HostConnectionState.Reachability.UNKNOWN);
+                if (networks.available(network)) {
+                    updateAllHostStates(HostConnectionState.Reachability.UNKNOWN);
+                }
+            }
+
+            @Override
+            public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
+                // A cellular or Wi-Fi network may become usable well after onAvailable.
+                // LAN-only hosts are still polled without Internet validation.
+                if (networks.validationChanged(network, capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_VALIDATED))) {
+                    updateAllHostStates(null);
+                }
             }
 
             @Override
             public void onLost(Network network) {
-                LimeLog.info("Offlining PCs due to network loss");
-                updateAllHostStates(
-                        HostConnectionState.Reachability.OFFLINE);
+                if (networks.lost(network)) {
+                    updateAllHostStates(HostConnectionState.Reachability.OFFLINE);
+                }
             }
         };
 
@@ -1305,19 +1300,38 @@ public class ComputerManagerService extends Service {
         synchronized (hostSlots) {
             slots = new ArrayList<>(hostSlots);
         }
-        List<HostRuntimeSnapshot> updates = new ArrayList<>(slots.size());
         for (HostRuntimeSlot slot : slots) {
-            synchronized (slot.stateLock) {
-                if (!isRegistered(slot)) {
-                    continue;
+            restartPoll(slot, reachability);
+        }
+    }
+
+    // Retire the previous worker before publishing a network transition. Interrupting
+    // its completion wait cancels transport calls without waiting on networkLock.
+    private void restartPoll(HostRuntimeSlot slot, HostConnectionState.Reachability reachability) {
+        Thread replacement;
+        HostRuntimeSnapshot snapshot;
+        ApplistPoller apps;
+        synchronized (slot.stateLock) {
+            synchronized (hostSlots) {
+                if (serviceDestroyed || !hostSlots.contains(slot)) return;
+                Thread old = slot.thread;
+                if (old != null) old.interrupt();
+                slot.networkGeneration++;
+                if (reachability != null) {
+                    slot.snapshot = slot.snapshot.withReachability(reachability);
+                    slot.lastSuccessfulPollMs = 0;
                 }
-                slot.snapshot = slot.snapshot.withReachability(
-                        reachability);
-                updates.add(slot.snapshot);
+                snapshot = slot.snapshot;
+                apps = slot.appPoller;
+                replacement = pollingActive ? createPollingThread(slot) : null;
+                slot.thread = replacement;
             }
         }
-        for (HostRuntimeSnapshot update : updates) {
-            notifyComputerUpdated(update);
+        try {
+            if (apps != null) apps.networkChanged();
+            if (reachability != null && snapshot == slot.snapshot) notifyComputerUpdated(snapshot);
+        } finally {
+            if (replacement != null && replacement == slot.thread) replacement.start();
         }
     }
 
@@ -1333,13 +1347,7 @@ public class ComputerManagerService extends Service {
                         command,
                         "Host endpoint probe " +
                                 endpointProbeThreadId.incrementAndGet()),
-                (command, owner) -> {
-                    if (owner.isShutdown()) {
-                        throw new RejectedExecutionException(
-                                "Host endpoint probing is shut down");
-                    }
-                    command.run();
-                });
+                new ThreadPoolExecutor.AbortPolicy());
         executor.allowCoreThreadTimeOut(true);
         return executor;
     }
@@ -1354,7 +1362,9 @@ public class ComputerManagerService extends Service {
         private volatile Thread thread;
         private final HostId hostId;
         private final Object pollEvent = new Object();
-        private boolean receivedAppList = false;
+        private volatile boolean receivedAppList;
+        private boolean pollRequested;
+        private NvHTTP currentRequest;
         private boolean closed;
 
         private ApplistPoller(HostId hostId) {
@@ -1368,22 +1378,34 @@ public class ComputerManagerService extends Service {
                 }
             }
             synchronized (pollEvent) {
-                pollEvent.notify();
+                pollRequested = true;
+                pollEvent.notifyAll();
             }
+        }
+
+        private void networkChanged() {
+            NvHTTP http;
+            synchronized (lifecycleLock) {
+                http = currentRequest;
+                receivedAppList = false;
+            }
+            if (http != null) http.cancelPendingRequests();
+            pollNow();
+        }
+
+        private boolean canFetchApps(HostRuntimeSnapshot snapshot) {
+            HostConnectionState state = snapshot.getConnectionState();
+            return state.getReachability() == HostConnectionState.Reachability.ONLINE &&
+                    state.getPairingStatus() == HostConnectionState.PairingStatus.PAIRED;
         }
 
         private boolean waitPollingDelay(Thread ownerThread) {
             try {
                 synchronized (pollEvent) {
-                    if (receivedAppList) {
-                        // If we've already reported an app list successfully,
-                        // wait the full polling period
-                        pollEvent.wait(APPLIST_POLLING_PERIOD_MS);
+                    if (!pollRequested) {
+                        pollEvent.wait(receivedAppList ? APPLIST_POLLING_PERIOD_MS : APPLIST_FAILED_POLLING_RETRY_MS);
                     }
-                    else {
-                        // If we've failed to get an app list so far, retry much earlier
-                        pollEvent.wait(APPLIST_FAILED_POLLING_RETRY_MS);
-                    }
+                    pollRequested = false;
                 }
             } catch (InterruptedException e) {
                 return false;
@@ -1439,39 +1461,33 @@ public class ComputerManagerService extends Service {
                         }
 
                         try {
-                            // Serialize app-list and server-info traffic for
-                            // this host through the same network boundary.
-                            // Re-read the immutable snapshot after acquisition
-                            // so endpoint, pairing, and credential data cannot
-                            // become stale while waiting behind server-info.
+                            // A hung application list must not block reachability probes.
+                            // The pinned certificate, endpoint and network generation are
+                            // checked again before publishing the response.
+                            HostRuntimeSnapshot requestSnapshot;
+                            long generation;
+                            synchronized (slot.stateLock) {
+                                if (!isRegistered(slot) || thread != this) continue;
+                                requestSnapshot = slot.snapshot;
+                                generation = slot.networkGeneration;
+                            }
+                            if (!canFetchApps(requestSnapshot)) continue;
+                            NvHTTP http = AndroidNvHttpClientFactory.create(
+                                    ComputerManagerService.this, requestSnapshot, idManager.getUniqueId());
+                            http.trackPendingRequests();
+                            synchronized (lifecycleLock) {
+                                if (closed || thread != this || generation != slot.networkGeneration) continue;
+                                currentRequest = http;
+                            }
                             String appList;
-                            slot.networkLock.lockInterruptibly();
                             try {
-                                HostRuntimeSnapshot requestSnapshot;
-                                synchronized (slot.stateLock) {
-                                    if (!isRegistered(slot)) {
-                                        continue;
-                                    }
-                                    requestSnapshot = slot.snapshot;
-                                }
-                                if (requestSnapshot.getConnectionState()
-                                                .getReachability() !=
-                                        HostConnectionState.Reachability.ONLINE ||
-                                        requestSnapshot.getConnectionState()
-                                                .getPairingStatus() !=
-                                        HostConnectionState.PairingStatus.PAIRED) {
-                                    continue;
-                                }
-                                NvHTTP http =
-                                        AndroidNvHttpClientFactory.create(
-                                                ComputerManagerService.this,
-                                                requestSnapshot,
-                                                idManager.getUniqueId());
                                 appList = http.getAppListRaw();
+                            } finally {
+                                synchronized (lifecycleLock) {
+                                    currentRequest = null;
+                                }
                             }
-                            finally {
-                                slot.networkLock.unlock();
-                            }
+                            if (generation != slot.networkGeneration || thread != this) continue;
 
                             List<NvApp> list = NvHTTP.getAppListByReader(new StringReader(appList));
                             if (list.isEmpty()) {
@@ -1483,6 +1499,20 @@ public class ComputerManagerService extends Service {
                             }
                             if (!appList.isEmpty() &&
                                     (!list.isEmpty() || emptyAppListResponses >= EMPTY_LIST_THRESHOLD)) {
+                                HostRuntimeSnapshot update;
+                                synchronized (slot.stateLock) {
+                                    HostRuntimeSnapshot latest = slot.snapshot;
+                                    if (thread != this || !isRegistered(slot) ||
+                                            generation != slot.networkGeneration || !canFetchApps(latest) ||
+                                            !Objects.equals(requestSnapshot.getConnectionState().getActiveEndpoint(),
+                                                    latest.getConnectionState().getActiveEndpoint()) ||
+                                            !Objects.equals(requestSnapshot.getPersistedHost().getPinnedCertificate(),
+                                                    latest.getPersistedHost().getPinnedCertificate())) {
+                                        continue;
+                                    }
+                                    update = latest.withRawAppList(appList);
+                                    slot.snapshot = update;
+                                }
                                 // Open the cache file
                                 try (final OutputStream cacheOut = CacheHelper.openCacheFileForOutput(
                                         getCacheDir(), "applist", hostId.getValue())
@@ -1497,32 +1527,22 @@ public class ComputerManagerService extends Service {
                                     emptyAppListResponses = 0;
                                 }
 
-                                HostRuntimeSnapshot update;
-                                synchronized (slot.stateLock) {
-                                    if (!isRegistered(slot)) {
-                                        continue;
-                                    }
-                                    slot.snapshot = slot.snapshot
-                                            .withRawAppList(appList);
-                                    update = slot.snapshot;
-                                }
                                 receivedAppList = true;
 
                                 // Notify that the app list has been updated
                                 // and ensure that the thread is still active
                                 if (thread == this) {
-                                    notifyComputerUpdated(update);
+                                    if (slot.snapshot == update) notifyComputerUpdated(update);
                                 }
                             }
                             else if (appList.isEmpty()) {
                                 LimeLog.warning("Null app list received from host");
                             }
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            break;
                         } catch (IOException e) {
+                            receivedAppList = false;
                             LimeLog.warning("Unable to retrieve host app list");
-                        } catch (XmlPullParserException e) {
+                        } catch (XmlPullParserException | RuntimeException e) {
+                            receivedAppList = false;
                             LimeLog.warning("Host returned an invalid app list");
                         }
                     } while (waitPollingDelay(this));
@@ -1540,11 +1560,18 @@ public class ComputerManagerService extends Service {
 
         public void stop() {
             Thread worker;
+            NvHTTP http;
             synchronized (lifecycleLock) {
                 closed = true;
                 worker = thread;
                 thread = null;
+                http = currentRequest;
             }
+            HostRuntimeSlot slot = getHostSlot();
+            synchronized (pollingLifecycleLock) {
+                if (slot != null && slot.appPoller == this) slot.appPoller = null;
+            }
+            if (http != null) http.cancelPendingRequests();
             if (worker != null) {
                 // Don't join here because we might be blocked on network I/O.
                 worker.interrupt();
@@ -1558,6 +1585,8 @@ public class ComputerManagerService extends Service {
         private final Lock networkLock = new ReentrantLock(true);
         private final Object stateLock = new Object();
         private volatile long lastSuccessfulPollMs;
+        private volatile long networkGeneration;
+        private volatile ApplistPoller appPoller;
 
         private HostRuntimeSlot(
                 HostRuntimeSnapshot snapshot,

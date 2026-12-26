@@ -53,6 +53,7 @@ class HostScreenRenderer(
     private var listener: Listener?,
 ) {
     interface Listener {
+        fun onRefreshRequested()
         fun onSettingsRequested()
         fun onAddComputerRequested()
         fun onStreamRequested(host: HostRuntimeSnapshot)
@@ -119,6 +120,12 @@ class HostScreenRenderer(
         MoonlightScreen(
             title = state.title,
             actions = {
+                IconButton(onClick = { listener?.onRefreshRequested() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_m3_restart),
+                        contentDescription = stringResource(R.string.host_refresh),
+                    )
+                }
                 IconButton(onClick = { listener?.onSettingsRequested() }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_m3_settings),
@@ -283,6 +290,7 @@ class HostScreenRenderer(
                 ) {
                     Button(
                         onClick = { listener?.onStreamRequested(host) },
+                        enabled = connection.reachability != HostConnectionState.Reachability.UNKNOWN,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(
@@ -339,8 +347,10 @@ class HostScreenRenderer(
         connection: HostConnectionState,
         hasRecentStream: Boolean,
     ): Int = when {
-        connection.reachability != HostConnectionState.Reachability.ONLINE ->
-            R.string.pcview_menu_header_offline
+        connection.reachability == HostConnectionState.Reachability.UNKNOWN ->
+            R.string.host_checking
+        connection.reachability == HostConnectionState.Reachability.OFFLINE ->
+            R.string.host_check_again
         connection.pairingStatus != HostConnectionState.PairingStatus.PAIRED ->
             R.string.pcview_menu_pair_pc
         connection.runningAppId != 0 ->
@@ -353,7 +363,7 @@ class HostScreenRenderer(
 
     private fun primaryActionIcon(connection: HostConnectionState): Int = when {
         connection.reachability != HostConnectionState.Reachability.ONLINE ->
-            R.drawable.ic_m3_link_off
+            R.drawable.ic_m3_restart
         connection.pairingStatus != HostConnectionState.PairingStatus.PAIRED ->
             R.drawable.ic_m3_key
         else ->
@@ -361,6 +371,8 @@ class HostScreenRenderer(
     }
 
     private fun displayEndpoint(host: HostRuntimeSnapshot): String? {
-        return host.connectionState.activeEndpoint?.address
+        return host.connectionState.takeIf {
+            it.reachability == HostConnectionState.Reachability.ONLINE
+        }?.activeEndpoint?.address
     }
 }

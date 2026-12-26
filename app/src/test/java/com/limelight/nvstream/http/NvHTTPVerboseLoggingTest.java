@@ -40,13 +40,23 @@ public final class NvHTTPVerboseLoggingTest {
     }
 
     @Test
-    public void nonPairingLogsRemainUnchanged() {
+    public void sessionKeysAreNeverLogged() {
+        for (String path : new String[]{"launch", "resume"}) {
+            HttpUrl url = HttpUrl.get("https://host:47984/" + path +
+                    "?rikey=secret&rikeyid=10&uniqueid=id#fragment");
+            assertEquals("https://host:47984/" + path, NvHTTP.formatRequestForVerboseLog(url, path));
+            assertFalse(NvHTTP.formatResponseForVerboseLog(path, "<url>secret</url>").contains("secret"));
+        }
+    }
+
+    @Test
+    public void appListLogsRetainRouteAndResponseWithoutClientIdentifiers() {
         HttpUrl url = HttpUrl.get(
                 "https://host:47984/applist?uniqueid=id");
         String response = "<root><status_code>200</status_code></root>";
 
         assertEquals(
-                url.toString(),
+                "https://host:47984/applist",
                 NvHTTP.formatRequestForVerboseLog(url, "applist"));
         assertEquals(
                 response,

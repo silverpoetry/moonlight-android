@@ -20,6 +20,19 @@ import okhttp3.OkHttpClient;
 import okhttp3.TlsVersion;
 
 public final class NvHttpTlsStateTest {
+    @Test
+    public void sessionRequestsHaveTotalDeadlinesAndAreNotReplayed() {
+        OkHttpClient base = new OkHttpClient();
+        for (String verb : new String[]{"launch", "resume", "cancel"}) {
+            OkHttpClient client = NvHTTP.sessionClient(base, verb);
+            int budget = "launch".equals(verb) ? 120000 : "resume".equals(verb) ? 15000 : 30000;
+            assertEquals(budget, client.readTimeoutMillis());
+            assertEquals(budget, client.callTimeoutMillis());
+            assertFalse(client.retryOnConnectionFailure());
+            assertFalse(client.followRedirects());
+        }
+    }
+
     private final X509KeyManager keyManager;
     private final X509TrustManager trustManager;
 

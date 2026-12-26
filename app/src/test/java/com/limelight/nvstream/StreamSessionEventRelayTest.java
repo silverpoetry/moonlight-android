@@ -32,6 +32,37 @@ public final class StreamSessionEventRelayTest {
     }
 
     @Test
+    public void disconnectBeforeHandoffSupersedesCachedConnectedEvent() {
+        RecordingListener preparation = new RecordingListener();
+        StreamSessionEventRelay relay = new StreamSessionEventRelay(preparation);
+        relay.connectionStarted();
+        relay.connectionTerminated(17);
+        RecordingListener stream = new RecordingListener();
+        relay.attach(stream);
+        relay.connectionStarted();
+        relay.connectionTerminated(18);
+        assertEquals(List.of("terminated"), stream.events);
+        assertEquals(17, stream.errorCode);
+    }
+
+    @Test
+    public void disconnectDuringReplayNeverShowsAConnectedSurface() {
+        StreamSessionEventRelay relay = new StreamSessionEventRelay(new RecordingListener());
+        relay.setHdrMode(true, null);
+        relay.connectionStarted();
+        RecordingListener stream = new RecordingListener() {
+            @Override
+            public void setHdrMode(boolean enabled, byte[] metadata) {
+                super.setHdrMode(enabled, metadata);
+                relay.connectionTerminated(42);
+            }
+        };
+        relay.attach(stream);
+        assertEquals(List.of("hdr", "terminated"), stream.events);
+        assertEquals(42, stream.errorCode);
+    }
+
+    @Test
     public void runtimeEventsUseOnlyCurrentObserver() {
         RecordingListener preparation = new RecordingListener();
         StreamSessionEventRelay relay =
@@ -50,9 +81,10 @@ public final class StreamSessionEventRelayTest {
         assertEquals(List.of("message", "rumble"), stream.events);
     }
 
-    private static final class RecordingListener
+    private static class RecordingListener
             implements NvConnectionListener {
         private final List<String> events = new ArrayList<>();
+        private int errorCode;
 
         @Override
         public void stageStarting(String stage) {
@@ -76,6 +108,7 @@ public final class StreamSessionEventRelayTest {
 
         @Override
         public void connectionTerminated(int errorCode) {
+            this.errorCode = errorCode;
             events.add("terminated");
         }
 

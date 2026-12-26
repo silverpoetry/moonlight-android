@@ -1,6 +1,12 @@
 package com.limelight.nvstream;
 
 public interface NvConnectionListener {
+    enum HostStage {
+        CHECK_HOST, QUIT_APP, START_APP, RESUME, WAIT_FOR_BRIDGE
+    }
+
+    default void hostStageStarting(HostStage stage) {}
+
     void stageStarting(String stage);
     void stageComplete(String stage);
     void stageFailed(String stage, int portFlags, int errorCode);

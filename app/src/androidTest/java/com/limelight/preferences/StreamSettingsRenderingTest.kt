@@ -5,13 +5,17 @@ import android.app.Activity
 import android.util.TypedValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import com.limelight.R
+import com.limelight.settings.transfer.TransferSettingKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +33,7 @@ class StreamSettingsRenderingTest {
         composeRule.onNodeWithTag(SettingsScreenRenderer.FEATURED_TEST_TAG)
             .assertExists()
         composeRule.onNodeWithText(
-            composeRule.activity.getString(R.string.settings_featured_settings),
+            composeRule.activity.getString(R.string.settings_featured_stream),
         ).assertExists()
 
         val windowBackground = TypedValue()
@@ -49,25 +53,37 @@ class StreamSettingsRenderingTest {
 
     @Test
     fun switchMutationUpdatesInPlace() {
-        val toggle = composeRule.onAllNodes(isToggleable())[0]
+        val rowTag = SettingsScreenRenderer.ROW_TEST_TAG_PREFIX +
+            TransferSettingKeys.CLIPBOARD_SYNC.name
+        composeRule.onNodeWithTag(SettingsScreenRenderer.ROOT_TEST_TAG)
+            .performScrollToNode(hasTestTag(rowTag))
+        val toggle = composeRule.onNode(
+            isToggleable() and hasAnyAncestor(hasTestTag(rowTag)),
+            useUnmergedTree = true,
+        )
         val before = toggle.fetchSemanticsNode()
             .config[SemanticsProperties.ToggleableState]
 
-        toggle.performClick()
-        composeRule.waitForIdle()
-
-        val after = composeRule.onAllNodes(isToggleable())[0]
-            .fetchSemanticsNode()
-            .config[SemanticsProperties.ToggleableState]
-        assertNotSame(before, after)
-
-        // Restore the persisted setting so this test is hermetic.
-        composeRule.onAllNodes(isToggleable())[0].performClick()
-        composeRule.waitForIdle()
+        try {
+            composeRule.onNodeWithTag(rowTag).performClick()
+            composeRule.waitUntil(timeoutMillis = 2_000) {
+                toggle.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] != before
+            }
+            val after = toggle.fetchSemanticsNode()
+                .config[SemanticsProperties.ToggleableState]
+            assertNotSame(before, after)
+        } finally {
+            // Restore the persisted setting even when an assertion fails.
+            if (toggle.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] != before) {
+                composeRule.onNodeWithTag(rowTag).performClick()
+                composeRule.waitUntil(timeoutMillis = 2_000) {
+                    toggle.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == before
+                }
+            }
+        }
         assertEquals(
             before,
-            composeRule.onAllNodes(isToggleable())[0]
-                .fetchSemanticsNode()
+            toggle.fetchSemanticsNode()
                 .config[SemanticsProperties.ToggleableState],
         )
     }
@@ -77,7 +93,7 @@ class StreamSettingsRenderingTest {
         val section = SettingsRegistry.load(composeRule.activity).first()
         val sectionTag = SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX + section.key
 
-        if (composeRule.activity.resources.configuration.screenWidthDp >= 720) {
+        if (SettingsScreenRenderer(composeRule.activity, null).willUseWideLayout()) {
             composeRule.onNodeWithTag(sectionTag)
                 .performScrollTo()
                 .performClick()
@@ -93,9 +109,9 @@ class StreamSettingsRenderingTest {
             null,
             false,
         )
-        composeRule.onNodeWithTag(sectionTag)
-            .performScrollTo()
-            .performClick()
+        composeRule.onNodeWithTag(SettingsScreenRenderer.ROOT_TEST_TAG)
+            .performScrollToNode(hasTestTag(sectionTag))
+        composeRule.onNodeWithTag(sectionTag).performClick()
         val detail = instrumentation.waitForMonitorWithTimeout(monitor, 2_000)
             as StreamSettings?
         instrumentation.removeMonitor(monitor)

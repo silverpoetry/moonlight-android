@@ -63,7 +63,7 @@ public final class DesktopFileUploader {
                         throw new IOException("Shared file changed during transfer");
                     }
                     byte[] chunk = length == buffer.length ?
-                            buffer.clone() :
+                            buffer :
                             Arrays.copyOf(buffer, length);
                     http.uploadDesktopFileChunk(
                             transfer.id, token, index, offset, chunk);

@@ -216,6 +216,12 @@ public class PcView extends BaseActivity {
                 this,
                 new HostScreenRenderer.Listener() {
                     @Override
+                    public void onRefreshRequested() {
+                        ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+                        if (binder != null && inForeground) binder.refreshHosts();
+                    }
+
+                    @Override
                     public void onSettingsRequested() {
                         startActivity(new Intent(
                                 PcView.this,
@@ -294,6 +300,10 @@ public class PcView extends BaseActivity {
         hostBindingController = HostServiceBindingController.create(
                 this::runOnUiThread);
         streamLauncher = new AndroidStreamLauncher(this);
+        streamLauncher.setRefreshHosts(() -> {
+            ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+            if (binder != null && inForeground) binder.refreshHosts();
+        });
         autoReconnectController =
                 new AndroidStreamAutoReconnectController(
                         ((MoonlightApplication) getApplication())
@@ -407,7 +417,9 @@ public class PcView extends BaseActivity {
                                 public void run() {
                                     if (hostPollingLifecycle.owns(
                                             startToken)) {
-                                        updateComputer(published);
+                                        HostRuntimeSnapshot latest = binder.getHost(
+                                                published.getRecord().getIdentity().getId());
+                                        if (latest != null) updateComputer(latest);
                                     }
                                 }
                             });
@@ -623,7 +635,7 @@ public class PcView extends BaseActivity {
     @Override
     protected void onStop() {
         super.onStop();
-
+        if (streamLauncher != null) streamLauncher.onOwnerStopped();
         Dialog.closeDialogs();
     }
 
@@ -637,9 +649,14 @@ public class PcView extends BaseActivity {
         autoReconnectController.maybeResume(managerBinder, null);
     }
 
+    private void launchStream(NvApp app, HostRuntimeSnapshot targetHost) {
+        launchStream(app, targetHost, false);
+    }
+
     private void launchStream(
             NvApp app,
-            HostRuntimeSnapshot targetHost) {
+            HostRuntimeSnapshot targetHost,
+            boolean justQuit) {
         ComputerManagerService.ComputerManagerBinder binder =
                 managerBinder;
         if (binder == null || streamLauncher == null) {
@@ -650,6 +667,11 @@ public class PcView extends BaseActivity {
             return;
         }
 
+        // The quit response just confirmed this endpoint. Otherwise menu actions
+        // may refer to a host snapshot from before a default network change.
+        if (!justQuit) {
+            targetHost = binder.getHost(targetHost.getRecord().getIdentity().getId());
+        }
         AndroidStreamLauncher.Result result = streamLauncher.launch(
                 targetHost,
                 app,
@@ -937,7 +959,7 @@ public class PcView extends BaseActivity {
         binder.invalidateHostState(
                 snapshot.getRecord().getIdentity().getId());
         if (restartAfterQuit) {
-            launchStream(app, snapshot);
+            launchStream(app, snapshot, true);
         }
     }
 
@@ -1071,6 +1093,16 @@ public class PcView extends BaseActivity {
     }
 
     private void doRecentSession(HostRuntimeSnapshot snapshot) {
+        ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder != null) {
+            HostId id = snapshot.getRecord().getIdentity().getId();
+            snapshot = binder.getHost(id);
+            if (snapshot == null) return;
+            if (snapshot.getConnectionState().getReachability() != HostConnectionState.Reachability.ONLINE) {
+                binder.invalidateHostState(id);
+                return;
+            }
+        }
         HostConnectionState connectionState =
                 snapshot.getConnectionState();
         if (connectionState.getReachability() !=
