@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import com.limelight.MoonlightAboutPage
 import com.limelight.R
 import com.limelight.computers.model.HostConnectionState
+import com.limelight.computers.model.HostEndpoint
 import com.limelight.computers.model.HostRuntimeSnapshot
+import com.limelight.nvstream.http.NvHTTP
 import com.limelight.preferences.SettingsCoordinator
 import com.limelight.stream.launch.RecentStreamSession
 import com.limelight.ui.compose.components.HomeNavigation
@@ -405,6 +407,16 @@ class HostScreenRenderer(
     private fun displayEndpoint(host: HostRuntimeSnapshot): String? {
         return host.connectionState.takeIf {
             it.reachability == HostConnectionState.Reachability.ONLINE
-        }?.activeEndpoint?.address
+        }?.activeEndpoint?.let(::formatEndpoint)
+    }
+
+    companion object {
+        @JvmStatic
+        fun formatEndpoint(endpoint: HostEndpoint): String {
+            val address = endpoint.address
+            if (endpoint.port == NvHTTP.DEFAULT_HTTP_PORT) return address
+            val host = if (':' in address) "[$address]" else address
+            return "$host:${endpoint.port}"
+        }
     }
 }

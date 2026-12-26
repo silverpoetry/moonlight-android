@@ -109,13 +109,25 @@ class HomeNavigationTest {
         }
         tap(R.string.host_refresh)
         tap(R.string.host_add)
-        rule.onNodeWithText("192.0.2.1").assertDoesNotExist()
+        rule.onNodeWithText("192.0.2.1").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_active_endpoint)).assertIsDisplayed()
         rule.onNodeWithText("Previous", substring = true).assertDoesNotExist()
-        rule.onNodeWithTag("host.row.host-test").performClick()
-        tap(R.string.host_action_apps)
+        val route = rule.onNodeWithTag("host.address.host-test")
+        route.performTouchInput { click() }
+        rule.onNodeWithText("47989").assertIsDisplayed()
+        rule.onNodeWithText("47984").assertIsDisplayed()
+        route.performClick()
+        rule.onNodeWithText("47989").assertDoesNotExist()
+        rule.runOnIdle { assertEquals(listOf("refresh", "add"), events) }
+        rule.onNodeWithTag("host.session.host-test").assertHasClickAction().performTouchInput { click() }
+        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test"), events) }
+        rule.onNodeWithText("Studio", useUnmergedTree = true).performTouchInput { click() }
+        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test", "stream host-test"), events) }
+        rule.onNodeWithText(rule.activity.getString(R.string.host_action_apps).trim()).performClick()
         tap(R.string.host_options)
-        rule.onNodeWithTag("host.row.host-test").performTouchInput { longClick(centerLeft) }
-        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test", "apps host-test", "menu host-test", "menu host-test"), events) }
+        rule.onNodeWithText("Studio", useUnmergedTree = true).performTouchInput { longClick() }
+        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test", "stream host-test",
+            "apps host-test", "menu host-test", "menu host-test"), events) }
     }
 
     @Test
@@ -154,7 +166,12 @@ class HomeNavigationTest {
     fun lastSessionAndOtherDevicesShowIndependentActions() {
         fun host(key: String, name: String, online: Boolean = true, paired: Boolean = true, app: Int = 0): HostRuntimeSnapshot {
             val id = HostId.of(key)
-            val address = HostEndpoint(HostEndpoint.Kind.MANUAL, "192.0.2.1", 47989)
+            val address = when (key) {
+                "work" -> HostEndpoint(HostEndpoint.Kind.MANUAL, "work.example.com", 17989)
+                "home" -> HostEndpoint(HostEndpoint.Kind.LOCAL_IPV4, "192.168.1.35", 47989)
+                "laptop" -> HostEndpoint(HostEndpoint.Kind.LOCAL_IPV4, "192.168.1.58", 47989)
+                else -> HostEndpoint(HostEndpoint.Kind.MANUAL, "mini.example.com", 47989)
+            }
             return HostRuntimeSnapshot(
                 PersistedHost(HostRecord(HostIdentity(id, name, null), listOf(address), null), null),
                 HostConnectionState(id, if (online) Reachability.ONLINE else Reachability.OFFLINE,
@@ -180,12 +197,60 @@ class HomeNavigationTest {
         rule.onNodeWithTag("host.featured.work").assertIsDisplayed()
         rule.onNodeWithText("桌面", substring = true).assertIsDisplayed()
         rule.onNodeWithTag("host.row.work").assertDoesNotExist()
+        rule.onNodeWithText("work.example.com:17989").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_running_title)).assertIsDisplayed()
+        val appsLabel = rule.activity.getString(R.string.host_action_apps).trim()
+        val apps = hasText(appsLabel) or hasContentDescription(appsLabel)
+        rule.onNode(apps and hasAnyAncestor(hasTestTag("host.featured.work"))).assertExists()
+        rule.onNodeWithTag("hosts.list").performScrollToKey("host:home")
         rule.onNodeWithTag("host.row.home").assertIsDisplayed()
-        rule.onNodeWithText(rule.activity.getString(R.string.host_unpaired)).assertExists()
+        rule.onNodeWithText("192.168.1.35").assertIsDisplayed()
+        rule.onNode(apps and hasAnyAncestor(hasTestTag("host.row.home"))).assertExists()
+        rule.onNodeWithTag("hosts.list").performScrollToKey("host:laptop")
+        rule.onNodeWithText(rule.activity.getString(R.string.host_unpaired), substring = true).assertExists()
+        rule.onNodeWithTag("hosts.list").performScrollToKey("host:mini")
         rule.onNodeWithText(rule.activity.getString(R.string.pcview_menu_header_offline)).assertExists()
-        rule.onAllNodesWithContentDescription(rule.activity.getString(R.string.host_action_apps).trim()).assertCountEquals(2)
+        rule.onNodeWithText(rule.activity.getString(R.string.host_saved_endpoint)).assertIsDisplayed()
+        rule.onNodeWithText("mini.example.com").assertIsDisplayed()
         val retry = hasContentDescription(rule.activity.getString(R.string.host_check_again))
         rule.onNode(retry and hasAnyAncestor(hasTestTag("host.row.mini"))).assertExists()
+    }
+
+    @Test
+    fun activeRouteAndRunningAppReplaceStoredDetailsWithoutLeakingStaleNames() {
+        val id = HostId.of("routes")
+        val saved = HostEndpoint(HostEndpoint.Kind.MANUAL, "studio.example.com", 47989)
+        val route = HostEndpoint(HostEndpoint.Kind.LOCAL_IPV6, "2001:db8:31:25:eeff:142:0:2", 17989)
+        val snapshot = HostRuntimeSnapshot(
+            PersistedHost(HostRecord(HostIdentity(id, "Studio", null), listOf(saved, route), null), null),
+            HostConnectionState(id, Reachability.ONLINE, PairingStatus.PAIRED, route, 17984, 18),
+            """<root status_code="200"><App><AppTitle>Editor</AppTitle><ID>18</ID></App></root>""", false,
+        )
+        val state = androidx.compose.runtime.mutableStateOf(snapshot)
+        rule.setContent {
+            MoonlightThemeFromSettings {
+                MoonlightPageRoot {
+                    MiuixHosts("Moonlight", listOf(state.value), false,
+                        mapOf(id.value to RecentStreamSession("Desktop", 17, false)), null,
+                        { if (it.reachability == Reachability.ONLINE) R.string.pcview_menu_header_online
+                            else R.string.pcview_menu_header_offline })
+                }
+            }
+        }
+        rule.waitUntil(4_000) { rule.onAllNodesWithText("Editor").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("[2001:db8:31:25:eeff:142:0:2]:17989").assertIsDisplayed()
+        rule.onNodeWithText("studio.example.com").assertDoesNotExist()
+        rule.onNodeWithTag("host.address.routes").performClick()
+        rule.onNodeWithText("studio.example.com").assertIsDisplayed()
+        rule.onNodeWithTag("host.address.routes").performClick()
+        rule.onNodeWithText("studio.example.com").assertDoesNotExist()
+        rule.onNodeWithText("Desktop").assertDoesNotExist()
+        rule.runOnIdle { state.value = snapshot.withReachability(Reachability.OFFLINE) }
+        rule.onNodeWithText("Editor").assertDoesNotExist()
+        rule.onNodeWithText("studio.example.com").assertIsDisplayed()
+        rule.onNodeWithText("Desktop").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_last_app)).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_active_endpoint)).assertDoesNotExist()
     }
 
     @Test

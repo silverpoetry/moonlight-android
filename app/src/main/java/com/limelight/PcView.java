@@ -21,7 +21,6 @@ import com.limelight.computers.apps.HiddenAppRepository;
 import com.limelight.computers.apps.android.SharedPreferencesHiddenAppRepository;
 import com.limelight.computers.http.android.AndroidNvHttpClientFactory;
 import com.limelight.computers.model.HostConnectionState;
-import com.limelight.computers.model.HostEndpoint;
 import com.limelight.computers.model.HostId;
 import com.limelight.computers.model.HostRuntimeSnapshot;
 import com.limelight.computers.pairing.HostPairingUseCase;
@@ -1194,14 +1193,8 @@ public class PcView extends BaseActivity {
         }
         HostConnectionState state = snapshot.getConnectionState();
         String details = getString(hostStatusResource(state.getReachability())).trim();
-        HostEndpoint endpoint = state.getActiveEndpoint();
-        if (state.getReachability() == HostConnectionState.Reachability.ONLINE && endpoint != null) {
-            String address = endpoint.getAddress();
-            if (endpoint.getPort() != NvHTTP.DEFAULT_HTTP_PORT) {
-                if (address.contains(":")) address = "[" + address + "]";
-                address += ":" + endpoint.getPort();
-            }
-            details += " · " + address;
+        if (state.getReachability() == HostConnectionState.Reachability.ONLINE && state.getActiveEndpoint() != null) {
+            details += " · " + HostScreenRenderer.formatEndpoint(state.getActiveEndpoint());
         }
         actionMenuPresenter.show(
                 snapshot.getRecord().getIdentity().getDisplayName(),
