@@ -4,10 +4,7 @@ import android.hardware.lights.Light;
 import android.hardware.lights.LightState;
 import android.hardware.lights.LightsManager;
 import android.hardware.lights.LightsRequest;
-import android.os.Build;
 import android.view.InputDevice;
-
-import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,13 +19,9 @@ final class AndroidControllerLedTarget {
 
     static ControllerLedSession.Target create(InputDevice inputDevice) {
         Objects.requireNonNull(inputDevice, "inputDevice");
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return ControllerLedSession.unavailableTarget();
-        }
         return new Api31Target(inputDevice.getLightsManager());
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private static final class Api31Target
             implements ControllerLedSession.Target {
         private final LightsManager lightsManager;

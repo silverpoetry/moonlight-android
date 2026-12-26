@@ -54,7 +54,6 @@
     <string name="ip_hint">Alamat IP komputer GeForce</string>
     <string name="yes">Ya</string>
     <string name="no">Tidak</string>
-    <string name="lost_connection">Koneksi dengan komputer hilang</string>
     <string name="title_details">Rincian</string>
     <string name="delete_pc_msg">Apakah Anda yakin ingin menghapus komputer ini\?</string>
     <string name="slow_connection_msg">Koneksi terhadap komputer lambat

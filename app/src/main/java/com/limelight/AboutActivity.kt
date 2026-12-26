@@ -1,5 +1,13 @@
 package com.limelight
 
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.basic.Card
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import com.limelight.ui.compose.components.MiPage
+import com.limelight.ui.compose.theme.useMiuix
+import com.limelight.ui.compose.theme.MoonlightPageRoot
 import android.widget.ImageView
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -34,20 +42,12 @@ class AboutActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MoonlightThemeFromSettings {
-                AboutScreen(
-                    versionName = BuildConfig.VERSION_NAME,
-                    onBack = ::finish,
-                    onProject = { HelpLauncher.launchUrl(this, PROJECT_URL) },
-                    onDocumentation = {
-                        HelpLauncher.launchUrl(this, DOCUMENTATION_URL)
-                    },
-                    onLicense = { HelpLauncher.launchUrl(this, LICENSE_URL) },
-                )
+                MoonlightPageRoot { MoonlightAboutPage(::finish) }
             }
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PROJECT_URL =
             "https://github.com/silverpoetry/moonlight-android"
         const val DOCUMENTATION_URL =
@@ -57,13 +57,32 @@ class AboutActivity : BaseActivity() {
 }
 
 @Composable
-private fun AboutScreen(
-    versionName: String,
-    onBack: () -> Unit,
-    onProject: () -> Unit,
-    onDocumentation: () -> Unit,
-    onLicense: () -> Unit,
-) {
+internal fun MoonlightAboutPage(onBack: (() -> Unit)? = null) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val onProject = { HelpLauncher.launchUrl(context, AboutActivity.PROJECT_URL) }
+    val onDocumentation = { HelpLauncher.launchUrl(context, AboutActivity.DOCUMENTATION_URL) }
+    val onLicense = { HelpLauncher.launchUrl(context, AboutActivity.LICENSE_URL) }
+    if (useMiuix) {
+        val list = rememberLazyListState()
+        MiPage(stringResource(R.string.nav_about), list.canScrollBackward, onBack) { modifier, padding ->
+            LazyColumn(state = list, modifier = modifier, contentPadding = padding, overscrollEffect = null,
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                item {
+                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AboutIdentity()
+                    }
+                }
+                item {
+                    Card(Modifier.widthIn(max = 620.dp).fillMaxWidth()) {
+                        ArrowPreference(title = stringResource(R.string.about_project), onClick = onProject)
+                        ArrowPreference(title = stringResource(R.string.about_documentation), onClick = onDocumentation)
+                        ArrowPreference(title = stringResource(R.string.about_license), onClick = onLicense)
+                    }
+                }
+            }
+        }
+        return
+    }
     MoonlightScreen(
         title = stringResource(R.string.category_about_settings),
         onBack = onBack,
@@ -77,43 +96,7 @@ private fun AboutScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top,
         ) {
-            AndroidView(
-                factory = { viewContext ->
-                    ImageView(viewContext).apply {
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setImageDrawable(
-                            viewContext.applicationInfo.loadIcon(
-                                viewContext.packageManager,
-                            ),
-                        )
-                        importantForAccessibility =
-                            android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    }
-                },
-                modifier = Modifier.size(88.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.app_label),
-                style = MaterialTheme.typography.headlineLarge,
-            )
-            Text(
-                text = stringResource(R.string.about_tagline),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                text = stringResource(
-                    R.string.about_version_format,
-                    versionName,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Spacer(Modifier.height(28.dp))
+            AboutIdentity()
             MoonlightGroup(modifier = Modifier.fillMaxWidth()) {
                 MoonlightActionRow(
                     title = stringResource(R.string.about_project),
@@ -135,4 +118,45 @@ private fun AboutScreen(
             Spacer(Modifier.height(32.dp))
         }
     }
+}
+
+@Composable
+private fun AboutIdentity() {
+    AndroidView(
+        factory = { viewContext ->
+            ImageView(viewContext).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageDrawable(
+                    viewContext.applicationInfo.loadIcon(
+                        viewContext.packageManager,
+                    ),
+                )
+                importantForAccessibility =
+                    android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        },
+        modifier = Modifier.size(88.dp),
+    )
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = stringResource(R.string.app_label),
+        style = MaterialTheme.typography.headlineLarge,
+    )
+    Text(
+        text = stringResource(R.string.about_tagline),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    Text(
+        text = stringResource(
+            R.string.about_version_format,
+            BuildConfig.VERSION_NAME,
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    Spacer(Modifier.height(28.dp))
 }

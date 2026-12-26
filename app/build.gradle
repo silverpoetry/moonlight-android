@@ -9,17 +9,21 @@ plugins {
 android {
     ndkVersion = "27.0.12077973"
 
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     namespace = 'com.limelight'
 
     defaultConfig {
-        minSdk = 24
+        minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        versionName = "12.1-261219.2"
-        versionCode = 324
+        versionName = "12.1-261226.1"
+        versionCode = 325
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
     }
@@ -34,10 +38,6 @@ android {
 
     productFlavors {
         root {
-            // Android O has native mouse capture, so don't show the rooted
-            // version to devices running O on the Play Store.
-            maxSdk = 25
-
             externalNativeBuild {
                 ndkBuild {
                     arguments "PRODUCT_FLAVOR=root"
@@ -219,6 +219,12 @@ dependencies {
     implementation platform(libs.compose.bom)
     implementation libs.compose.foundation
     implementation libs.compose.material3
+    implementation libs.miuix.ui
+    implementation libs.miuix.glass
+    implementation libs.miuix.preference
+    implementation libs.miuix.material
+    implementation libs.miuix.icons.symbol
+    implementation libs.miuix.blur
     implementation libs.compose.material3.window.size
     implementation libs.compose.ui
     implementation libs.compose.ui.tooling.preview

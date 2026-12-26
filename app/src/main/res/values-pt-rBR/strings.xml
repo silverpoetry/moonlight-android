@@ -95,7 +95,6 @@
     <string name="conn_terminated_msg">A conexão foi encerrada</string>
     <string name="yes">Sim</string>
     <string name="no">Não</string>
-    <string name="lost_connection">Conexão perdida com o PC</string>
     <string name="title_details">Detalhes</string>
     <string name="help">Ajuda</string>
     <string name="delete_pc_msg">Tem certeza de que deseja excluir este PC\?</string>

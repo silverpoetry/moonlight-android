@@ -48,7 +48,6 @@
     <string name="ip_hint">호스트 PC의 IP 주소</string>
     <string name="yes">예</string>
     <string name="no">아니오</string>
-    <string name="lost_connection">PC 연결 끊김</string>
     <string name="help">도움말</string>
     <!-- AppList activity -->
     <string name="applist_connect_msg">PC에 연결중…</string>

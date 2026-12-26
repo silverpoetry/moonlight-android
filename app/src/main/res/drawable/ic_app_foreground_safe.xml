@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reserve the resampling fringe at mdpi and hdpi inside the launcher's safe bounds. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_app_foreground"
+    android:inset="2%" />

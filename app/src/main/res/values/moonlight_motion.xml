@@ -1,0 +1,6 @@
+<resources>
+    <style name="MoonlightActionMenuAnimation" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/mi_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/mi_sheet_exit</item>
+    </style>
+</resources>

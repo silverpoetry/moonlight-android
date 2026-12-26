@@ -215,7 +215,6 @@ public final class AndroidStreamDisplayController {
         if (currentMode.getModeId() != bestMode.getModeId() &&
                 !systemManagedRefreshRate) {
             if (videoSettings.shouldEnforceDisplayMode() ||
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                     currentMode.getPhysicalWidth() !=
                             bestMode.getPhysicalWidth() ||
                     currentMode.getPhysicalHeight() !=

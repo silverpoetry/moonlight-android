@@ -1,7 +1,6 @@
 package com.limelight.preferences
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
@@ -71,10 +70,12 @@ class SettingsScreenRendererTest {
             composeRule.runOnIdle { assertEquals(1, changes.size) }
 
             // Even a click already queued before teardown cannot reach the listener.
-            val queuedClick = row.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+            // Capture the same callback as the switch. Compose's OnClick semantics also play
+            // a sound and require a still-attached modifier node.
+            val queuedClick = renderer.switchAction(item.key)
             composeRule.runOnUiThread {
                 renderer.destroy()
-                queuedClick()
+                queuedClick(true)
                 assertEquals(1, changes.size)
             }
             row.assertDoesNotExist()

@@ -1,6 +1,5 @@
 package com.limelight.ui.stream;
 
-import android.os.Build;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 
@@ -170,18 +169,10 @@ public final class StreamRenderSurfaceController
                         desiredRefreshRate < streamFps
                         ? streamFps
                         : desiredRefreshRate;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            surface.setFrameRate(
-                    desiredFrameRate,
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
-                    Surface.CHANGE_FRAME_RATE_ALWAYS);
-        }
-        else if (Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.R) {
-            surface.setFrameRate(
-                    desiredFrameRate,
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
-        }
+        surface.setFrameRate(
+                desiredFrameRate,
+                Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                Surface.CHANGE_FRAME_RATE_ALWAYS);
     }
 
     private boolean isOwnedHolder(SurfaceHolder holder) {

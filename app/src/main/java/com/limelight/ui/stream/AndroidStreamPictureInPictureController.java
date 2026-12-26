@@ -3,13 +3,10 @@ package com.limelight.ui.stream;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.graphics.Rect;
-import android.os.Build;
 import android.util.Rational;
 
 import androidx.annotation.MainThread;
-import androidx.annotation.RequiresApi;
 
-import com.limelight.LimeLog;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.ViewWindowGeometry;
 
@@ -26,7 +23,6 @@ public final class AndroidStreamPictureInPictureController {
     private final int[] windowLocationScratch = new int[2];
     private final StreamPictureInPictureState state;
 
-    private boolean legacyAutoEnter;
     private boolean destroyed;
 
     public AndroidStreamPictureInPictureController(
@@ -87,62 +83,18 @@ public final class AndroidStreamPictureInPictureController {
     }
 
     @MainThread
-    public void onUserLeaveHint() {
-        if (destroyed ||
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ||
-                !legacyAutoEnter) {
-            return;
-        }
-        tryEnterPictureInPicture();
-    }
-
-    @MainThread
-    @RequiresApi(Build.VERSION_CODES.R)
-    public boolean onPictureInPictureRequested() {
-        if (!destroyed &&
-                legacyAutoEnter &&
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            tryEnterPictureInPicture();
-        }
-        return true;
-    }
-
-    @MainThread
     public void destroy() {
         destroyed = true;
-        legacyAutoEnter = false;
         state.setConnected(false);
     }
 
     @MainThread
     private void applyAutoEnter() {
         boolean autoEnter = state.shouldAutoEnter();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            activity.setPictureInPictureParams(
-                    buildParams(autoEnter));
-        }
-        else {
-            legacyAutoEnter = autoEnter;
-        }
+        activity.setPictureInPictureParams(
+                buildParams(autoEnter));
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
-    private void tryEnterPictureInPicture() {
-        try {
-            activity.enterPictureInPictureMode(
-                    buildParams(false));
-        }
-        catch (RuntimeException exception) {
-            // Several Android 8 Samsung builds throw here during window
-            // transitions. PiP is optional, so keep the stream alive.
-            LimeLog.warning(
-                    "Unable to enter picture-in-picture: " +
-                            exception.getClass().getSimpleName());
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.O)
     private PictureInPictureParams buildParams(boolean autoEnter) {
         PictureInPictureParams.Builder builder =
                 new PictureInPictureParams.Builder()
@@ -158,20 +110,16 @@ public final class AndroidStreamPictureInPictureController {
             builder.setSourceRectHint(sourceBounds);
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(autoEnter);
-            builder.setSeamlessResizeEnabled(true);
+        builder.setAutoEnterEnabled(autoEnter);
+        builder.setSeamlessResizeEnabled(true);
+        if (appName != null) {
+            builder.setTitle(appName);
+            if (pcName != null) {
+                builder.setSubtitle(pcName);
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (appName != null) {
-                builder.setTitle(appName);
-                if (pcName != null) {
-                    builder.setSubtitle(pcName);
-                }
-            }
-            else if (pcName != null) {
-                builder.setTitle(pcName);
-            }
+        else if (pcName != null) {
+            builder.setTitle(pcName);
         }
         return builder.build();
     }

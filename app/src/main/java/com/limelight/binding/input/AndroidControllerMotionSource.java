@@ -6,7 +6,6 @@ import android.os.Build;
 import android.view.InputDevice;
 
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 /** Binds a controller's Android motion-sensor manager when safely available. */
 final class AndroidControllerMotionSource {
@@ -17,8 +16,7 @@ final class AndroidControllerMotionSource {
     static SensorManager findAvailableManager(
             InputDevice device,
             boolean motionSensorsEnabled) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                !ControllerMotionSensorPolicy
+        if (!ControllerMotionSensorPolicy
                 .shouldProbeInputDeviceSensors(
                         Build.VERSION.SDK_INT,
                         device.getVendorId(),
@@ -28,7 +26,6 @@ final class AndroidControllerMotionSource {
         return findOnAndroidTwelveOrLater(device);
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     @Nullable
     private static SensorManager findOnAndroidTwelveOrLater(
             InputDevice device) {

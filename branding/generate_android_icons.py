@@ -60,13 +60,10 @@ def main() -> None:
             RES / f"mipmap-{density}" / "ic_app_foreground.png",
         )
 
-        legacy_size = round(48 * scale)
-        legacy = rounded_background(legacy_size)
-        legacy_foreground = foreground.resize(
-            (legacy_size, legacy_size), Image.Resampling.LANCZOS
-        )
-        legacy.alpha_composite(legacy_foreground)
-        save_png(legacy, RES / f"mipmap-{density}" / "ic_app.png")
+    # README preview only. Android 13 and later use adaptive icons.
+    preview = rounded_background(192)
+    preview.alpha_composite(foreground.resize((192, 192), Image.Resampling.LANCZOS))
+    save_png(preview, Path(__file__).with_name("ic_app.png"))
 
 
 if __name__ == "__main__":

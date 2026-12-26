@@ -4,11 +4,8 @@
 
 package com.limelight.binding.input.virtual_controller.keyboard;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.graphics.Rect;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Vibrator;
@@ -73,7 +70,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         public short leftStickX = 0x0000;
         public short leftStickY = 0x0000;
     }
-
 
     private final ControllerHandler controllerHandler;
     private final StreamInputGateway inputGateway;
@@ -203,13 +199,9 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
             if(isGamePadMode){
                 GamePadAddFragment fragment=new GamePadAddFragment();
                 if(isLandscape(context)){
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
-                        Rect bounds = windowMetrics.getBounds();
-                        fragment.setWidth(bounds.width());
-                    }else{
-                        fragment.setWidth(context.getResources().getDisplayMetrics().widthPixels);
-                    }
+                    WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
+                    Rect bounds = windowMetrics.getBounds();
+                    fragment.setWidth(bounds.width());
                 }else{
                     fragment.setWidth((context.getResources().getDisplayMetrics().heightPixels*2)/3);
                 }
@@ -223,13 +215,9 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
             }
             GameKeyboardUpdateFragment fragment=new GameKeyboardUpdateFragment();
             if(isLandscape(context)){
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
-                    Rect bounds = windowMetrics.getBounds();
-                    fragment.setWidth(bounds.width());
-                }else{
-                    fragment.setWidth(context.getResources().getDisplayMetrics().widthPixels);
-                }
+                WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
+                Rect bounds = windowMetrics.getBounds();
+                fragment.setWidth(bounds.width());
             }else{
                 fragment.setWidth((context.getResources().getDisplayMetrics().heightPixels*2)/3);
             }
@@ -396,7 +384,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
 
     private List<GameMenuQuickBean> beanList=new ArrayList<>();
 
-
     private void addItem(GameMenuQuickBean bean){
         int w=context.getResources().getDisplayMetrics().widthPixels;
         int h=context.getResources().getDisplayMetrics().heightPixels;
@@ -424,7 +411,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         beanList.add(bean);
         updateItem();
     }
-
 
     private void updateItem(){
         removeElements();
@@ -637,7 +623,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         }
     }
 
-
     private void updateItem(int index){
         if(beanList.size()<index){
             return;
@@ -736,7 +721,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
             element.invalidate();
         }
     }
-
 
     @Override
     public void switchMode(VirtualControlEditMode currentMode){
@@ -850,7 +834,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         lv_left_view.setVisibility(View.GONE);
     }
 
-
     @Override
     public void refreshLayout() {
         if(destroyed || this.currentMode==VirtualControlEditMode.NONE){
@@ -880,7 +863,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         beanList.clear();
         initData();
     }
-
 
     @Override
     public VirtualControlEditMode getControllerMode() {
@@ -1006,7 +988,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         handler.postDelayed(delayedRetransmitRunnable, 50);
         handler.postDelayed(delayedRetransmitRunnable, 75);
     }
-
 
     public boolean isLandscape(Context context) {
         return context.getResources().getDisplayMetrics().widthPixels>context.getResources().getDisplayMetrics().heightPixels;

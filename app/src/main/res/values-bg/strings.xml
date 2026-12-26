@@ -84,7 +84,6 @@
     <string name="conn_error_title">Грешка при свързване</string>
     <string name="no">Не</string>
     <string name="help">Помощ</string>
-    <string name="lost_connection">Загубена връзка с компютър</string>
     <string name="title_details">Подробности</string>
     <string name="delete_pc_msg">Сигурни ли сте, че искате да изтриете този компютър\?</string>
     <string name="poor_connection_msg">Лоша връзка с компютъра</string>

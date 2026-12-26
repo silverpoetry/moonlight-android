@@ -1,6 +1,5 @@
 package com.limelight.utils;
 
-import androidx.annotation.RequiresApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentUris;
@@ -15,7 +14,6 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.media.tv.TvContract;
 import android.net.Uri;
-import android.os.Build;
 
 import androidx.appcompat.content.res.AppCompatResources;
 
@@ -43,76 +41,71 @@ public class TvChannelHelper {
     }
 
     void requestChannelOnHomeScreen(HostIdentity host) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isAndroidTV()) {
-                return;
-            }
+        if (!isAndroidTV()) {
+            return;
+        }
 
-            Long channelId = getChannelId(host.getId().getValue());
-            if (channelId == null) {
-                return;
-            }
+        Long channelId = getChannelId(host.getId().getValue());
+        if (channelId == null) {
+            return;
+        }
 
-            Intent intent = new Intent(TvContract.ACTION_REQUEST_CHANNEL_BROWSABLE);
-            intent.putExtra(
-                    TvContract.EXTRA_CHANNEL_ID,
-                    channelId);
-            if (!(context instanceof Activity)) {
-                return;
-            }
-            try {
-                context.startActivity(intent);
-            } catch (Exception ignored) {
-                // ActivityNotFoundException is the only officially documented
-                // exception that can result from this call. However some buggy
-                // devices throw others.
-                // See https://github.com/moonlight-stream/moonlight-android/issues/1302
-            }
+        Intent intent = new Intent(TvContract.ACTION_REQUEST_CHANNEL_BROWSABLE);
+        intent.putExtra(
+                TvContract.EXTRA_CHANNEL_ID,
+                channelId);
+        if (!(context instanceof Activity)) {
+            return;
+        }
+        try {
+            context.startActivity(intent);
+        } catch (Exception ignored) {
+            // ActivityNotFoundException is the only officially documented
+            // exception that can result from this call. However some buggy
+            // devices throw others.
+            // See https://github.com/moonlight-stream/moonlight-android/issues/1302
         }
     }
 
     void createTvChannel(HostIdentity host) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isAndroidTV()) {
-                return;
-            }
+        if (!isAndroidTV()) {
+            return;
+        }
 
-            ChannelBuilder builder = new ChannelBuilder()
-                    .setType(TvContract.Channels.TYPE_PREVIEW)
-                    .setDisplayName(host.getAdvertisedName())
-                    .setInternalProviderId(host.getId().getValue())
-                    .setAppLinkIntent(AndroidShortcutIntentFactory
-                            .createHostIntent(context, host));
+        ChannelBuilder builder = new ChannelBuilder()
+                .setType(TvContract.Channels.TYPE_PREVIEW)
+                .setDisplayName(host.getAdvertisedName())
+                .setInternalProviderId(host.getId().getValue())
+                .setAppLinkIntent(AndroidShortcutIntentFactory
+                        .createHostIntent(context, host));
 
-            Long channelId = getChannelId(host.getId().getValue());
-            if (channelId != null) {
-                context.getContentResolver().update(TvContract.buildChannelUri(channelId),
-                        builder.toContentValues(), null, null);
-                return;
-            }
+        Long channelId = getChannelId(host.getId().getValue());
+        if (channelId != null) {
+            context.getContentResolver().update(TvContract.buildChannelUri(channelId),
+                    builder.toContentValues(), null, null);
+            return;
+        }
 
-            Uri channelUri;
+        Uri channelUri;
 
-            try {
-                channelUri = context.getContentResolver().insert(
-                        TvContract.Channels.CONTENT_URI, builder.toContentValues());
-            } catch (IllegalArgumentException e) {
-                // This can happen on HarmonyOS devices which report to
-                // support Leanback APIs, yet don't implement this URI
-                LimeLog.warning(
-                        "TV channel provider is unavailable",
-                        e);
-                return;
-            }
+        try {
+            channelUri = context.getContentResolver().insert(
+                    TvContract.Channels.CONTENT_URI, builder.toContentValues());
+        } catch (IllegalArgumentException e) {
+            // This can happen on HarmonyOS devices which report to
+            // support Leanback APIs, yet don't implement this URI
+            LimeLog.warning(
+                    "TV channel provider is unavailable",
+                    e);
+            return;
+        }
 
-            if (channelUri != null) {
-                long id = ContentUris.parseId(channelUri);
-                updateChannelIcon(id);
-            }
+        if (channelUri != null) {
+            long id = ContentUris.parseId(channelUri);
+            updateChannelIcon(id);
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private void updateChannelIcon(long channelId) {
         Bitmap logo = drawableToBitmap(
                 AppCompatResources.getDrawable(context, R.drawable.ic_channel));
@@ -143,93 +136,84 @@ public class TvChannelHelper {
     }
 
     void addGameToChannel(HostIdentity host, NvApp app) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isAndroidTV()) {
-                return;
-            }
-
-
-            String hostId = host.getId().getValue();
-            Long channelId = getChannelId(hostId);
-            if (channelId == null) {
-                return;
-            }
-
-            PreviewProgramBuilder builder = new PreviewProgramBuilder()
-                    .setChannelId(channelId)
-                    .setType(TYPE_GAME)
-                    .setTitle(app.getAppName())
-                    .setPosterArtAspectRatio(ASPECT_RATIO_MOVIE_POSTER)
-                    .setPosterArtUri(PosterContentProvider.createBoxArtUri(
-                            context,
-                            hostId,
-                            "" + app.getAppId()))
-                    .setIntent(AndroidShortcutIntentFactory
-                            .createAppIntent(context, host, app))
-                    .setInternalProviderId(""+app.getAppId())
-                    // Weight should increase each time we run the game
-                    .setWeight((int)((System.currentTimeMillis() - 1500000000000L) / 1000));
-
-            Long programId = getProgramId(channelId, ""+app.getAppId());
-            if (programId != null) {
-                context.getContentResolver().update(TvContract.buildPreviewProgramUri(programId),
-                        builder.toContentValues(), null, null);
-                return;
-            }
-
-            try {
-                context.getContentResolver().insert(TvContract.PreviewPrograms.CONTENT_URI,
-                        builder.toContentValues());
-            } catch (IllegalArgumentException e) {
-                // This can happen on HarmonyOS devices which report to
-                // support Leanback APIs, yet don't implement this URI
-                LimeLog.warning(
-                        "TV preview-program provider is unavailable",
-                        e);
-                return;
-            }
-
-            TvContract.requestChannelBrowsable(context, channelId);
+        if (!isAndroidTV()) {
+            return;
         }
+
+        String hostId = host.getId().getValue();
+        Long channelId = getChannelId(hostId);
+        if (channelId == null) {
+            return;
+        }
+
+        PreviewProgramBuilder builder = new PreviewProgramBuilder()
+                .setChannelId(channelId)
+                .setType(TYPE_GAME)
+                .setTitle(app.getAppName())
+                .setPosterArtAspectRatio(ASPECT_RATIO_MOVIE_POSTER)
+                .setPosterArtUri(PosterContentProvider.createBoxArtUri(
+                        context,
+                        hostId,
+                        "" + app.getAppId()))
+                .setIntent(AndroidShortcutIntentFactory
+                        .createAppIntent(context, host, app))
+                .setInternalProviderId(""+app.getAppId())
+                // Weight should increase each time we run the game
+                .setWeight((int)((System.currentTimeMillis() - 1500000000000L) / 1000));
+
+        Long programId = getProgramId(channelId, ""+app.getAppId());
+        if (programId != null) {
+            context.getContentResolver().update(TvContract.buildPreviewProgramUri(programId),
+                    builder.toContentValues(), null, null);
+            return;
+        }
+
+        try {
+            context.getContentResolver().insert(TvContract.PreviewPrograms.CONTENT_URI,
+                    builder.toContentValues());
+        } catch (IllegalArgumentException e) {
+            // This can happen on HarmonyOS devices which report to
+            // support Leanback APIs, yet don't implement this URI
+            LimeLog.warning(
+                    "TV preview-program provider is unavailable",
+                    e);
+            return;
+        }
+
+        TvContract.requestChannelBrowsable(context, channelId);
     }
 
     void deleteChannel(HostIdentity host) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isAndroidTV()) {
-                return;
-            }
-
-            Long channelId = getChannelId(host.getId().getValue());
-            if (channelId == null) {
-                return;
-            }
-
-            context.getContentResolver().delete(TvContract.buildChannelUri(channelId), null, null);
+        if (!isAndroidTV()) {
+            return;
         }
+
+        Long channelId = getChannelId(host.getId().getValue());
+        if (channelId == null) {
+            return;
+        }
+
+        context.getContentResolver().delete(TvContract.buildChannelUri(channelId), null, null);
     }
 
     void deleteProgram(HostIdentity host, NvApp app) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isAndroidTV()) {
-                return;
-            }
-
-            Long channelId = getChannelId(host.getId().getValue());
-            if (channelId == null) {
-                return;
-            }
-
-
-            Long programId = getProgramId(channelId, ""+app.getAppId());
-            if (programId == null) {
-                return;
-            }
-
-            context.getContentResolver().delete(TvContract.buildPreviewProgramUri(programId), null, null);
+        if (!isAndroidTV()) {
+            return;
         }
+
+        Long channelId = getChannelId(host.getId().getValue());
+        if (channelId == null) {
+            return;
+        }
+
+        Long programId = getProgramId(channelId, ""+app.getAppId());
+        if (programId == null) {
+            return;
+        }
+
+        context.getContentResolver().delete(TvContract.buildPreviewProgramUri(programId), null, null);
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private Long getChannelId(String computerUuid) {
         try (Cursor cursor = context.getContentResolver().query(
                 TvContract.Channels.CONTENT_URI,
@@ -251,7 +235,6 @@ public class TvChannelHelper {
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private Long getProgramId(long channelId, String appId) {
         try (Cursor cursor = context.getContentResolver().query(
                 TvContract.buildPreviewProgramsUriForChannel(channelId),
@@ -292,16 +275,13 @@ public class TvChannelHelper {
         return intent == null ? null : intent.toUri(Intent.URI_INTENT_SCHEME);
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private boolean isAndroidTV() {
         return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private static class PreviewProgramBuilder {
 
         private ContentValues mValues = new ContentValues();
-
 
         public PreviewProgramBuilder setChannelId(Long channelId) {
             mValues.put(TvContract.PreviewPrograms.COLUMN_CHANNEL_ID, channelId);
@@ -354,7 +334,6 @@ public class TvChannelHelper {
 
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private static class ChannelBuilder {
 
         private ContentValues mValues = new ContentValues();

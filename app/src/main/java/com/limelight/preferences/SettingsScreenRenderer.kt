@@ -58,6 +58,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limelight.R
+import com.limelight.ui.compose.components.MiPage
+import com.limelight.ui.compose.components.LocalBackdrop
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.limelight.ui.compose.theme.useMiuix
+import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
@@ -122,7 +135,7 @@ class SettingsScreenRenderer(
             view.setContent {
                 MoonlightThemeFromSettings {
                     renderState?.let { state ->
-                        SettingsSurface(state)
+                        MoonlightPageRoot { SettingsSurface(state, embedded = false) }
                     }
                 }
             }
@@ -196,8 +209,13 @@ class SettingsScreenRenderer(
         )
     }
 
-    /** Insets are owned by Material 3 Scaffold and BaseActivity edge-to-edge. */
+    /** Insets are owned by the active Scaffold and BaseActivity edge-to-edge. */
     fun applyWindowPadding() = Unit
+
+    /** A UI event can outlive the composition that bound it. Resolve the owner at dispatch time. */
+    internal fun switchAction(itemId: String): (Boolean) -> Unit = { checked ->
+        listener?.onSwitchChanged(itemId, checked)
+    }
 
     fun destroy() {
         destroyed = true
@@ -210,22 +228,72 @@ class SettingsScreenRenderer(
     }
 
     @Composable
-    private fun SettingsSurface(state: RenderState) {
-        if (willUseWideLayout()) {
-            WideSettingsSurface(state)
+    internal fun EmbeddedSettings() {
+        renderState?.let { SettingsSurface(it, embedded = true) }
+    }
+
+    @Composable
+    private fun SettingsSurface(state: RenderState, embedded: Boolean) {
+        if (useMiuix) {
+            MiSettingsSurface(state, embedded)
+        } else if (willUseWideLayout()) {
+            WideSettingsSurface(state, embedded)
         } else {
-            CompactSettingsSurface(state)
+            CompactSettingsSurface(state, embedded)
         }
     }
 
     @Composable
-    private fun CompactSettingsSurface(state: RenderState) {
+    private fun MiSettingsSurface(state: RenderState, embedded: Boolean) {
+        val wide = willUseWideLayout()
+        val section = state.screen.sections.getOrNull(state.selectedSectionIndex)
+        val pageKey = section?.id ?: ROOT_PAGE_KEY
+        val list = remember(pageKey) {
+            LazyListState(pendingContentScroll.itemIndex, pendingContentScroll.itemOffset)
+        }
+        BindContentScroll(pageKey, list)
+        val title = section?.title?.toString() ?: stringResource(R.string.settings_title)
+        MiPage(title, list.canScrollBackward, if (embedded) null else { { listener?.onBackRequested() } }) {
+                modifier, padding ->
+            Row(Modifier.fillMaxSize()) {
+                if (wide) {
+                    val rail = remember {
+                        LazyListState(pendingSectionRailScroll.itemIndex, pendingSectionRailScroll.itemOffset)
+                    }
+                    SideEffect { sectionRailScroll = rail }
+                    LaunchedEffect(sectionRailRestoreVersion) {
+                        rail.scrollToItem(pendingSectionRailScroll.itemIndex, pendingSectionRailScroll.itemOffset)
+                    }
+                    SettingsSectionRail(state, rail, Modifier.fillMaxHeight().width(302.dp), padding)
+                }
+                val reveal = remember(pageKey) { Animatable(if (wide) 0f else 1f) }
+                LaunchedEffect(reveal) { reveal.animateTo(1f, GlassMotion.navShowHide()) }
+                LazyColumn(
+                    state = list,
+                    modifier = modifier.weight(1f).graphicsLayer {
+                        alpha = reveal.value
+                        translationY = 8.dp.toPx() * (1f - reveal.value)
+                    }.testTag(section?.let { SECTION_TEST_TAG_PREFIX + it.id } ?: ROOT_TEST_TAG),
+                    contentPadding = padding,
+                    overscrollEffect = null,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (section == null) settingsRootItems(state, includeSectionCards = !wide)
+                    else settingsSectionItems(section)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CompactSettingsSurface(state: RenderState, embedded: Boolean) {
         val section = state.screen.sections.getOrNull(state.selectedSectionIndex)
         val title = section?.title?.toString()
             ?: stringResource(R.string.settings_title)
         MoonlightScreen(
             title = title,
-            onBack = { listener?.onBackRequested() },
+            onBack = if (embedded) null else { { listener?.onBackRequested() } },
             collapsible = true,
         ) { padding ->
             val pageKey = section?.id ?: ROOT_PAGE_KEY
@@ -267,10 +335,10 @@ class SettingsScreenRenderer(
     }
 
     @Composable
-    private fun WideSettingsSurface(state: RenderState) {
+    private fun WideSettingsSurface(state: RenderState, embedded: Boolean) {
         MoonlightScreen(
             title = stringResource(R.string.settings_title),
-            onBack = { listener?.onBackRequested() },
+            onBack = if (embedded) null else { { listener?.onBackRequested() } },
         ) { padding ->
             Row(
                 modifier = Modifier
@@ -412,6 +480,9 @@ class SettingsScreenRenderer(
     private fun LazyListScope.settingsSectionItems(
         section: SettingsScreenState.Section,
     ) {
+        if (section.id == "section_app_appearance") {
+            item(key = "interface") { SettingsContentContainer { InterfaceOptions() } }
+        }
         section.groups.forEach { group ->
             item(key = "section:${section.id}:${group.id}") {
                 SettingsGroup(
@@ -504,13 +575,19 @@ class SettingsScreenRenderer(
                 }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            if (useMiuix) {
+                SmallTitle(stringResource(R.string.settings_search_results), insideMargin = PaddingValues(start = 16.dp, top = 4.dp))
+            } else Text(
                 text = stringResource(R.string.settings_search_results),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
-            if (results.isEmpty()) {
+            val styleMatch = listOf(R.string.interface_style, R.string.floating_navigation,
+                R.string.navigation_blur, R.string.nav_appearance).map { stringResource(it) }
+                .plus(listOf("Miuix", "Material 3")).any { it.contains(query, ignoreCase = true) }
+            if (styleMatch) InterfaceOptions()
+            if (results.isEmpty() && !styleMatch) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
@@ -524,7 +601,7 @@ class SettingsScreenRenderer(
                         modifier = Modifier.padding(24.dp),
                     )
                 }
-            } else {
+            } else if (results.isNotEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
@@ -539,7 +616,7 @@ class SettingsScreenRenderer(
                             showIcon = true,
                             contextLabel = result.sectionTitle,
                         )
-                        if (index != results.lastIndex) {
+                        if (!useMiuix && index != results.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 64.dp, end = 20.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -573,9 +650,11 @@ class SettingsScreenRenderer(
         state: RenderState,
         listState: LazyListState,
         modifier: Modifier,
+        padding: PaddingValues = PaddingValues(0.dp),
     ) {
         LazyColumn(
             state = listState,
+            contentPadding = padding,
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -620,7 +699,9 @@ class SettingsScreenRenderer(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
+            if (useMiuix) {
+                SmallTitle(stringResource(group.titleRes), insideMargin = PaddingValues(start = 16.dp, top = 4.dp))
+            } else Text(
                 text = stringResource(group.titleRes),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
@@ -642,6 +723,12 @@ class SettingsScreenRenderer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),
             )
+            return
+        }
+        if (useMiuix) {
+            MiCard(Modifier.fillMaxWidth()) {
+                rows.forEach { SettingsRow(it, compact, showIcons) }
+            }
             return
         }
         Card(
@@ -673,6 +760,10 @@ class SettingsScreenRenderer(
         showIcon: Boolean,
         contextLabel: String? = null,
     ) {
+        if (useMiuix) {
+            MiSettingsRow(row, compact, showIcon, contextLabel)
+            return
+        }
         val haptics = LocalHapticFeedback.current
         val enabledModifier = if (row.isEnabled) Modifier else Modifier.alpha(0.45f)
         val hasInlineEditor = row.hasInlineChoices() ||
@@ -739,9 +830,7 @@ class SettingsScreenRenderer(
                 if (row.hasSwitchControl()) {
                     MoonlightSwitch(
                         checked = row.isChecked,
-                        onCheckedChange = { checked ->
-                            listener?.onSwitchChanged(row.id, checked)
-                        },
+                        onCheckedChange = switchAction(row.id),
                         enabled = row.isEnabled,
                     )
                 } else {
@@ -764,7 +853,7 @@ class SettingsScreenRenderer(
                     if (row.hasSwitchControl()) {
                         val checked = !row.isChecked
                         haptics.performToggleHapticFeedback(checked)
-                        listener?.onSwitchChanged(row.id, checked)
+                        switchAction(row.id)(checked)
                     } else {
                         listener?.onItemRequested(row.id)
                     }
@@ -772,6 +861,48 @@ class SettingsScreenRenderer(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         )
         }
+    }
+
+    @Composable
+    private fun MiSettingsRow(
+        row: SettingsScreenState.Row, compact: Boolean, showIcon: Boolean, contextLabel: String?,
+    ) {
+        val title = row.title.toString()
+        val tag = Modifier.testTag(ROW_TEST_TAG_PREFIX + row.id)
+        val icon: (@Composable () -> Unit)? = if (showIcon && row.iconRes != 0) {
+            { PreferenceIcon(row.iconRes) }
+        } else null
+        val summary = contextLabel ?: row.summary?.toString()?.takeUnless { compact || it.isBlank() }
+        when {
+            row.hasSwitchControl() -> SwitchPreference(
+                title = title, summary = summary, startAction = icon, modifier = tag,
+                checked = row.isChecked, enabled = row.isEnabled,
+                onCheckedChange = switchAction(row.id),
+            )
+            row.hasDiscreteSlider() || (row.hasNumericSlider() && !compact) ->
+                InlineSettingsRow(row, compact, showIcon, if (row.isEnabled) Modifier else Modifier.alpha(.45f))
+            row.hasInlineChoices() -> GlassDropdownPreference(
+                title = title, summary = contextLabel, startAction = icon, modifier = tag,
+                enabled = row.isEnabled, backdrop = LocalBackdrop.current,
+                items = row.inlineChoices.map { it.label.toString() },
+                selectedIndex = row.inlineChoices.indexOfFirst { it.value == row.selectedChoiceValue }.coerceAtLeast(0),
+                onSelectedIndexChange = { index ->
+                    val choice = row.inlineChoices[index]
+                    if (choice.value != row.selectedChoiceValue) listener?.onInlineChoiceChanged(row.id, choice.value)
+                },
+            )
+            else -> ArrowPreference(
+                title = title, startAction = icon, modifier = tag, enabled = row.isEnabled,
+                summary = row.valueText?.toString()?.takeIf { row.hasValueControl() } ?: summary,
+                onClick = { listener?.onItemRequested(row.id) },
+            )
+        }
+    }
+
+    @Composable
+    private fun PreferenceIcon(iconRes: Int) {
+        Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 14.dp).size(24.dp))
     }
 
     @Composable
@@ -804,6 +935,7 @@ class SettingsScreenRenderer(
                 Text(
                     text = row.title.toString(),
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -882,6 +1014,7 @@ class SettingsScreenRenderer(
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             MoonlightStepSlider(
+                enabled = row.isEnabled,
                 value = sliderPosition,
                 onValueChange = {
                     it.roundToInt().coerceIn(0, row.inlineChoices.lastIndex).toFloat()
@@ -925,6 +1058,7 @@ class SettingsScreenRenderer(
             mutableFloatStateOf(row.sliderValue.toFloat())
         }
         MoonlightStepSlider(
+            enabled = row.isEnabled,
             value = sliderValue,
             onValueChange = { raw ->
                 val stepped = ((raw.roundToInt() - row.sliderMinimum) /
@@ -953,7 +1087,9 @@ class SettingsScreenRenderer(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
+            if (useMiuix) {
+                SmallTitle(stringResource(titleRes), insideMargin = PaddingValues(start = 16.dp, top = 4.dp))
+            } else Text(
                 text = stringResource(titleRes),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
@@ -978,7 +1114,7 @@ class SettingsScreenRenderer(
                         testTag = SECTION_CARD_TEST_TAG_PREFIX + indexed.value.id,
                         onClick = { listener?.onSectionRequested(indexed.index) },
                     )
-                    if (position != entries.lastIndex) {
+                    if (!useMiuix && position != entries.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 64.dp, end = 20.dp),
                             color = MaterialTheme.colorScheme.outlineVariant,
@@ -998,6 +1134,17 @@ class SettingsScreenRenderer(
         testTag: String? = null,
         onClick: () -> Unit,
     ) {
+        if (useMiuix) {
+            ArrowPreference(
+                title = title, summary = supportingText.takeIf { it.isNotBlank() },
+                startAction = if (iconRes == 0) null else { { PreferenceIcon(iconRes) } },
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (testTag == null) Modifier else Modifier.testTag(testTag))
+                    .then(if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier),
+                onClick = onClick,
+            )
+            return
+        }
         ListItem(
             modifier = Modifier
                 .fillMaxWidth()

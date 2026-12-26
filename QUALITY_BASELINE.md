@@ -16,21 +16,21 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 最低 Android API | 23 |
-| `compileSdk` / `targetSdk` | 37 / 37 |
+| 最低 Android API | 33 |
+| `compileSdk` / `targetSdk` | 37.2 / 37 |
 | Android Gradle Plugin | 9.3.1 |
 | Gradle Wrapper | 9.6.1 |
 | 构建 JDK | Eclipse Temurin 21.0.12 |
 | Java 字节码目标 | 11 |
 | Android NDK | 27.0.12077973 |
-| Compose / Material 3 | 由 `gradle/libs.versions.toml` 集中管理 |
+| Compose / Miuix / Material 3 | 由 `gradle/libs.versions.toml` 集中管理 |
 
 ## Release 配置
 
 | 变体 | 包名 | 代码与资源处理 |
 | --- | --- | --- |
 | `nonRootRelease` | `com.silverpoetry.moonlight` | 完整 R8 优化、混淆、代码收缩、资源收缩 |
-| `rootRelease` | `com.silverpoetry.moonlight.root` | 完整 R8 优化、混淆、代码收缩、资源收缩；受产品最高 API 限制 |
+| `rootRelease` | `com.silverpoetry.moonlight.root` | 完整 R8 优化、混淆、代码收缩、资源收缩 |
 
 Debug 变体保持可读类名和资源，用于交互式诊断。Release 日志遵守生产日志策略，实时
 输入、音频、剪贴板和文件内容不会逐事件输出。

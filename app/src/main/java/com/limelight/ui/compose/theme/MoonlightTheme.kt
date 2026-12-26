@@ -1,6 +1,14 @@
 package com.limelight.ui.compose.theme
 
-import android.os.Build
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.WindowInsets
+import com.limelight.settings.android.InterfaceStyleStore
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -87,13 +95,12 @@ private val MoonlightTypography
         ),
     )
 
-/**
- * Moonlight's sole Material 3 theme boundary.
- *
- * Feature screens must consume [MaterialTheme] values instead of declaring
- * colors, shapes, or typography locally. This keeps dynamic color and future
- * Material upgrades independent from feature code.
- */
+internal val LocalInterfaceStore = staticCompositionLocalOf<InterfaceStyleStore?> { null }
+
+internal val useMiuix: Boolean
+    @Composable get() = LocalInterfaceStore.current?.current?.miuix == true
+
+/** Keep Material colors available for shared value editors and streaming overlays. */
 @Composable
 fun MoonlightTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -103,7 +110,7 @@ fun MoonlightTheme(
     val context = LocalContext.current
     val colorScheme = remember(context, darkTheme, dynamicColor) {
         when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            dynamicColor -> {
                 if (darkTheme) {
                     dynamicDarkColorScheme(context)
                 } else {
@@ -135,8 +142,52 @@ fun MoonlightThemeFromSettings(content: @Composable () -> Unit) {
         AppPresentationSettingKeys.THEME_MODE_DARK -> true
         else -> systemDarkTheme
     }
-    MoonlightTheme(
-        darkTheme = darkTheme,
-        content = content,
-    )
+    val store = remember(context) { InterfaceStyleStore(context) }
+    store.Observe()
+    val controller = remember(darkTheme) {
+        ThemeController(
+            colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
+            lightColors = miuixLightColors(surface = Color(0xFFF3F3F3)),
+            isDark = darkTheme,
+        )
+    }
+    CompositionLocalProvider(LocalInterfaceStore provides store) {
+        MiuixTheme(controller = controller) {
+            val colors = MiuixTheme.colorScheme
+            MoonlightTheme(darkTheme = darkTheme, dynamicColor = !store.current.miuix) {
+                val palette = if (store.current.miuix) {
+                    MaterialTheme.colorScheme.copy(
+                        primary = colors.primary,
+                        onPrimary = colors.onPrimary,
+                        primaryContainer = colors.primary.copy(alpha = 0.13f),
+                        onPrimaryContainer = colors.primary,
+                        background = colors.surface,
+                        surface = colors.surface,
+                        surfaceContainer = colors.surfaceContainer,
+                        surfaceContainerHigh = colors.surfaceContainer,
+                        surfaceVariant = colors.surface,
+                        onBackground = colors.onBackground,
+                        onSurface = colors.onSurface,
+                        onSurfaceVariant = colors.onSurfaceVariantSummary,
+                        outlineVariant = colors.onSurface.copy(alpha = 0.08f),
+                    )
+                } else MaterialTheme.colorScheme
+                MaterialTheme(colorScheme = palette) {
+                    CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides palette.onSurface,
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Place overlay menus outside the recorded page so glass never samples its own pixels. */
+@Composable
+internal fun MoonlightPageRoot(content: @Composable () -> Unit) {
+    MiuixScaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { content() }
 }

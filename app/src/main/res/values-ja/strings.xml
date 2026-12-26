@@ -39,7 +39,6 @@
     <string name="ip_hint">コンピュータのIPアドレス</string>
     <string name="yes">はい</string>
     <string name="no">いいえ</string>
-    <string name="lost_connection">コンピュータとの接続が失われました</string>
     <!-- AppList activity -->
     <string name="applist_menu_resume">セッションを続ける</string>
     <string name="applist_menu_quit">セッションを終了する</string>

@@ -1297,6 +1297,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .or()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.SettingsRegistry")
@@ -1329,6 +1331,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("com.limelight.computers..")
@@ -1340,6 +1344,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(
@@ -1352,6 +1358,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("android.app.AlertDialog")
@@ -1363,6 +1371,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("android.widget..")
@@ -1451,6 +1461,8 @@ public final class ArchitectureBoundaryTest {
                 .that()
                 .haveFullyQualifiedName(
                         "com.limelight.preferences.StreamSettings")
+                .or().haveFullyQualifiedName(
+                        "com.limelight.preferences.SettingsCoordinator")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(

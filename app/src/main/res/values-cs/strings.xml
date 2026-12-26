@@ -124,7 +124,6 @@
 \nZkuste vypnout HDR, změňte rozlišení streamu nebo rozlišení displeje hostitelského PC.</string>
     <string name="yes">Ano</string>
     <string name="no">Ne</string>
-    <string name="lost_connection">Připojení k PC bylo ztraceno</string>
     <string name="title_details">Detaily</string>
     <string name="applist_refresh_msg">Obnovování aplikací…</string>
     <string name="applist_quit_app">Ukončování</string>

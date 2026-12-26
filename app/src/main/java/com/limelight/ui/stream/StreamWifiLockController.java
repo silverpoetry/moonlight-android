@@ -2,7 +2,6 @@ package com.limelight.ui.stream;
 
 import android.content.Context;
 import android.net.wifi.WifiManager;
-import android.os.Build;
 
 import androidx.annotation.MainThread;
 
@@ -57,10 +56,7 @@ public final class StreamWifiLockController {
                     NO_LOW_LATENCY_MODE);
         }
 
-        int lowLatencyMode = Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.Q
-                ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                : NO_LOW_LATENCY_MODE;
+        int lowLatencyMode = WifiManager.WIFI_MODE_FULL_LOW_LATENCY;
         return new StreamWifiLockController(
                 (mode, tag) -> new AndroidLockHandle(
                         wifiManager.createWifiLock(mode, tag)),

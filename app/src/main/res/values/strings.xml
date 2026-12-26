@@ -126,7 +126,6 @@
     <string name="addpc_address_placeholder" translatable="false">192.168.1.2:47989</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
-    <string name="lost_connection">Lost connection to PC</string>
     <string name="title_details">Details</string>
     <string name="help">Help</string>
     <string name="delete_pc_msg">Are you sure you want to delete this PC?</string>
@@ -541,7 +540,7 @@
     <string name="settings_section_summary_virtual_controls">Virtual gamepad and keyboard layouts</string>
     <string name="settings_section_summary_clipboard">Text, image, file, and folder transfer</string>
     <string name="settings_section_summary_stream_interface">Menus, overlays, shortcuts, and notifications</string>
-    <string name="settings_section_summary_appearance">Theme and language</string>
+    <string name="settings_section_summary_appearance">Interface style, theme and language</string>
     <string name="settings_section_summary_accessibility">System integration and accessibility services</string>
     <string name="settings_section_summary_backup">Import or export app settings and pairing data</string>
     <string name="settings_section_summary_about">Version, documentation, source code, and licenses</string>
@@ -938,4 +937,16 @@
     <string name="srv_record_not_found">No SRV record found: %1$s</string>
     <string name="srv_resolution_http_failed">Unable to resolve the SRV record (HTTP %1$d)</string>
     <string name="srv_resolution_failed">Unable to resolve the SRV record: %1$s</string>
+    <string name="nav_hosts">Hosts</string>
+    <string name="nav_back">Back</string>
+    <string name="host_options">More options</string>
+    <string name="host_count_online">Online · %1$d / %2$d</string>
+    <string name="host_add">Add a host</string>
+    <string name="interface_style">Interface style</string>
+    <string name="floating_navigation">Floating navigation bar</string>
+    <string name="navigation_blur">Glass blur</string>
+    <string name="navigation_blur_summary">Blur content behind the navigation bar and menus</string>
+    <string name="nav_appearance">Appearance</string>
+    <string name="nav_about">About</string>
+    <string name="host_no_route">No address available</string>
 </resources>

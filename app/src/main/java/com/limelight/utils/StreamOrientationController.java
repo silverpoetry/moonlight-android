@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
-import android.os.Build;
 
 /**
  * Applies compact-screen orientation preferences while keeping adaptive windows free.
@@ -58,8 +57,7 @@ public final class StreamOrientationController {
         if (activity.isInMultiWindowMode()) {
             return true;
         }
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                activity.isInPictureInPictureMode();
+        return activity.isInPictureInPictureMode();
     }
 
     /**

@@ -60,21 +60,19 @@ public class UiHelper {
         if (gameModeIntegrationDisabled) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                GameManager gameManager = context.getSystemService(GameManager.class);
-                if (gameManager == null) {
-                    return; // Not supported on this device (e.g., Meta Quest)
-                }
-
-                if (streaming) {
-                    gameManager.setGameState(new GameState(false, interruptible ? GameState.MODE_GAMEPLAY_INTERRUPTIBLE : GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));
-                } else {
-                    gameManager.setGameState(new GameState(false, GameState.MODE_NONE));
-                }
-            } catch (Throwable t) {
-                // Swallow any failure. Some OEM builds ship partial/incompatible GameManager impls.
+        try {
+            GameManager gameManager = context.getSystemService(GameManager.class);
+            if (gameManager == null) {
+                return; // Not supported on this device (e.g., Meta Quest)
             }
+
+            if (streaming) {
+                gameManager.setGameState(new GameState(false, interruptible ? GameState.MODE_GAMEPLAY_INTERRUPTIBLE : GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));
+            } else {
+                gameManager.setGameState(new GameState(false, GameState.MODE_NONE));
+            }
+        } catch (Throwable t) {
+            // Swallow any failure. Some OEM builds ship partial/incompatible GameManager impls.
         }
     }
 
@@ -151,7 +149,7 @@ public class UiHelper {
             public void run() {
                 try {
                     boolean colorOs = isColorOS();
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && colorOs) {
+                    if (colorOs) {
                         activity.getWindow().setColorMode(hdrEnabled
                                 ? ActivityInfo.COLOR_MODE_HDR
                                 : ActivityInfo.COLOR_MODE_DEFAULT);
@@ -176,26 +174,24 @@ public class UiHelper {
     }
 
     public static void applyStatusBarPadding(View view) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // This applies the bottom safe area intentionally omitted from the content
-            // root by notifyNewRootView(), while preserving the view's own padding.
-            final int initialLeft = view.getPaddingLeft();
-            final int initialTop = view.getPaddingTop();
-            final int initialRight = view.getPaddingRight();
-            final int initialBottom = view.getPaddingBottom();
-            ViewCompat.setOnApplyWindowInsetsListener(
-                    view,
-                    (target, windowInsets) -> {
-                        int bottomInset = getSafeContentInsets(
-                                windowInsets).bottom;
-                        target.setPadding(initialLeft,
-                                initialTop,
-                                initialRight,
-                                initialBottom + bottomInset);
-                        return windowInsets;
-                    });
-            ViewCompat.requestApplyInsets(view);
-        }
+        // This applies the bottom safe area intentionally omitted from the content
+        // root by notifyNewRootView(), while preserving the view's own padding.
+        final int initialLeft = view.getPaddingLeft();
+        final int initialTop = view.getPaddingTop();
+        final int initialRight = view.getPaddingRight();
+        final int initialBottom = view.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(
+                view,
+                (target, windowInsets) -> {
+                    int bottomInset = getSafeContentInsets(
+                            windowInsets).bottom;
+                    target.setPadding(initialLeft,
+                            initialTop,
+                            initialRight,
+                            initialBottom + bottomInset);
+                    return windowInsets;
+                });
+        ViewCompat.requestApplyInsets(view);
     }
 
     private static WindowInsetsPolicy.EdgeInsets getSafeContentInsets(
@@ -221,13 +217,9 @@ public class UiHelper {
     }
 
     private static void configureNonStreamingCutoutMode(Activity activity) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            WindowManager.LayoutParams layoutParams = activity.getWindow().getAttributes();
-            layoutParams.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            activity.getWindow().setAttributes(layoutParams);
-        }
+        WindowManager.LayoutParams layoutParams = activity.getWindow().getAttributes();
+        layoutParams.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        activity.getWindow().setAttributes(layoutParams);
     }
 
     private static UiModeManager prepareNonStreamingWindow(Activity activity) {
@@ -239,9 +231,7 @@ public class UiHelper {
                 false);
         configureNonStreamingCutoutMode(activity);
         WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            activity.getWindow().setNavigationBarContrastEnforced(false);
-        }
+        activity.getWindow().setNavigationBarContrastEnforced(false);
         return (UiModeManager) activity.getSystemService(Context.UI_MODE_SERVICE);
     }
 
@@ -265,10 +255,8 @@ public class UiHelper {
 
     private static void updateNavigationBarScrim(Activity activity,
                                                   int tappableBottom) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            activity.getWindow().setNavigationBarContrastEnforced(
-                    tappableBottom != 0);
-        }
+        activity.getWindow().setNavigationBarContrastEnforced(
+                tappableBottom != 0);
     }
 
     /**
@@ -281,11 +269,9 @@ public class UiHelper {
     public static void configureStreamWindowInsets(final Activity activity,
                                                    final boolean allowDisplayCutout,
                                                    final View streamContentRoot) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && allowDisplayCutout) {
+        if (allowDisplayCutout) {
             WindowManager.LayoutParams layoutParams = activity.getWindow().getAttributes();
-            layoutParams.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            layoutParams.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             activity.getWindow().setAttributes(layoutParams);
         }
 
@@ -332,8 +318,7 @@ public class UiHelper {
     {
         View rootView = activity.findViewById(android.R.id.content);
         UiModeManager modeManager = prepareNonStreamingWindow(activity);
-        if (applyTelevisionPadding(activity, rootView, modeManager) ||
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (applyTelevisionPadding(activity, rootView, modeManager)) {
             return;
         }
 
@@ -375,8 +360,7 @@ public class UiHelper {
         }
 
         UiModeManager modeManager = prepareNonStreamingWindow(activity);
-        if (applyTelevisionPadding(activity, contentRoot, modeManager) ||
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (applyTelevisionPadding(activity, contentRoot, modeManager)) {
             return;
         }
 

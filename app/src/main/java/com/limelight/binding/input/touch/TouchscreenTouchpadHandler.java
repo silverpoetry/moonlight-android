@@ -1,7 +1,6 @@
 package com.limelight.binding.input.touch;
 
 import android.graphics.PointF;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -932,8 +931,7 @@ public final class TouchscreenTouchpadHandler {
     }
 
     private static boolean isCanceledPointerUp(MotionEvent event) {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+        return (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
     }
 
     private static float clampUnit(float value) {

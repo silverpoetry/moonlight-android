@@ -55,7 +55,6 @@
     <string name="ip_hint">Indirizzo IP del PC</string>
     <string name="yes">Sì</string>
     <string name="no">No</string>
-    <string name="lost_connection">Connessione con il PC persa</string>
     <string name="help">Assistenza</string>
     <!-- AppList activity -->
     <string name="applist_connect_msg">Connessione al PC in corso…</string>

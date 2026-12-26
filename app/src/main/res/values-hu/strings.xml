@@ -85,7 +85,6 @@
     <string name="delete_pc_msg">Biztosan törli ezt a számítógépet\?</string>
     <string name="help">Segítség</string>
     <string name="title_details">Részletek</string>
-    <string name="lost_connection">Megszakadt a kapcsolat a PC-vel</string>
     <string name="no">Nem</string>
     <string name="yes">Igen</string>
     <string name="ip_hint">A számítógép IP-címe</string>

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_app.png" width="128" alt="Moonlight icon">
+  <img src="branding/ic_app.png" width="128" alt="Moonlight icon">
   <h1>Moonlight for Android</h1>
   <p>面向远程桌面、原生触控板输入和跨设备协作的 Moonlight 独立分支</p>
 
@@ -17,8 +17,8 @@ GameStream/Sunshine 串流链路，并围绕 Android 手机、平板和大屏设
 
 ## 特色功能
 
-- 基于 Jetpack Compose 和 Material 3 的现代界面，支持深浅色主题、动态取色，以及手机、
-  平板和大屏设备的自适应布局。
+- 默认使用 Miuix 界面，支持悬浮底栏、玻璃模糊、左右滑动切页和列表回弹。
+  在设置中搜索“界面风格”可切换到 Material 3。两种风格都支持浅色、深色和大屏分栏。
 - 现代设计的串流快捷菜单，支持快捷控制和即时设置。
 - 原生触控板、多指手势、本地光标、气压计重按，以及可自定义的虚拟手柄和虚拟按键。
 - 统一同步文字、图片、文件和文件夹，支持按需文件传输和向主机桌面分享文件。
@@ -83,17 +83,17 @@ moonlight-common-c / JNI  <──>  Sunshine
 
 ## 兼容性
 
-- 最低系统：Android 7.0（API 24）。
-- 编译和目标 API：37。
+- 最低系统：Android 13（API 33）。
+- 编译 SDK 37.2，目标 API 37。
 - 推荐产品：`nonRootRelease`，包名 `com.silverpoetry.moonlight`。
 - Root 产品：`rootRelease`，包名 `com.silverpoetry.moonlight.root`，面向确实需要
-  root 变体能力的设备；该变体有单独的最高系统版本限制。
+  root 变体能力的设备。
 - Android 设备需要与兼容的 Sunshine/Moonlight 主机端配套，触控板、麦克风和新版文件
   传输能力以双方协商结果为准。
 
 Android 客户端、Moonlight Qt、Sunshine 和共享 `moonlight-common-c` 应尽量使用同一
 发布批次。当前仓库固定的 common-c 修订为
-[`ac7f234`](app/src/main/jni/moonlight-core/moonlight-common-c)。配套项目如下：
+[`664299f`](app/src/main/jni/moonlight-core/moonlight-common-c)。配套项目如下：
 
 | 项目 | 职责 | 仓库 |
 | --- | --- | --- |

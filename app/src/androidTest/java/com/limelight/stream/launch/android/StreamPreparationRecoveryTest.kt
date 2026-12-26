@@ -7,7 +7,6 @@ import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.limelight.MoonlightApplication
@@ -96,16 +95,20 @@ class StreamPreparationRecoveryTest {
                         if ((waitForTimeout || switchRoute) && it == 0) {
                             if (switchRoute) wifiCommand("disable")
                             val error = activity.getString(R.string.conn_error_title)
+                            // The progress window is detached and replaced by an error window.
+                            // Wait for that handoff outside Compose's frame clock. A semantics
+                            // query during detach can otherwise wait for a frame on a dead root.
                             rule.waitUntil(18_000) {
-                                rule.onAllNodesWithText(error).fetchSemanticsNodes().isNotEmpty()
+                                rule.runOnUiThread { !application.streamSessionCoordinator.isBusy }
                             }
+                            rule.onNodeWithText(error).assertExists()
                             val message = if (switchRoute) R.string.conn_network_changed else R.string.conn_host_unreachable
                             rule.onNodeWithText(activity.getString(message)).assertExists()
                             rule.onNodeWithText(activity.getString(android.R.string.ok)).performClick()
                         } else {
                             rule.onNodeWithText(cancel).performClick()
                         }
-                        rule.waitUntil(2000) { !application.streamSessionCoordinator.isBusy }
+                        rule.waitUntil(2000) { rule.runOnUiThread { !application.streamSessionCoordinator.isBusy } }
                         assertFalse(activity.isFinishing)
                         rule.onNodeWithText(title).assertDoesNotExist()
                         try {

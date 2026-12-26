@@ -10,7 +10,6 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
 import android.os.Binder;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -244,10 +243,8 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                     }
 
                     int intentFlags = 0;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        // This PendingIntent must be mutable to allow the framework to populate EXTRA_DEVICE and EXTRA_PERMISSION_GRANTED.
-                        intentFlags |= PendingIntent.FLAG_MUTABLE;
-                    }
+                    // This PendingIntent must be mutable to allow the framework to populate EXTRA_DEVICE and EXTRA_PERMISSION_GRANTED.
+                    intentFlags |= PendingIntent.FLAG_MUTABLE;
 
                     // This function is not documented as throwing any exceptions (denying access
                     // is indicated by calling the PendingIntent with a false result). However,
@@ -288,7 +285,6 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 LimeLog.warning("Unable to open USB device: "+device.getDeviceName());
                 return;
             }
-
 
             AbstractController controller;
 

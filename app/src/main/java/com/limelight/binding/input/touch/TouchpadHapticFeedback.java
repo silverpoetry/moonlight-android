@@ -1,6 +1,5 @@
 package com.limelight.binding.input.touch;
 
-import android.os.Build;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
@@ -17,8 +16,7 @@ final class TouchpadHapticFeedback {
     }
 
     void performButtonRelease() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
-                targetView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)) {
+        if (targetView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)) {
             return;
         }
 

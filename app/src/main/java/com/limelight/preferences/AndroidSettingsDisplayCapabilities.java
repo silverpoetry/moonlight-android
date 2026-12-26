@@ -3,7 +3,6 @@ package com.limelight.preferences;
 import android.app.Activity;
 import android.graphics.Point;
 import android.media.MediaCodecInfo;
-import android.os.Build;
 import android.util.Range;
 import android.view.Display;
 import android.view.DisplayCutout;
@@ -87,13 +86,7 @@ final class AndroidSettingsDisplayCapabilities {
             SettingsDisplayCapabilities.Builder capabilities,
             Display display,
             DisplayCutout androidPieCutout) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            return false;
-        }
-        DisplayCutout cutout = Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.Q
-                ? display.getCutout()
-                : androidPieCutout;
+        DisplayCutout cutout = display.getCutout();
         if (cutout == null) {
             return false;
         }

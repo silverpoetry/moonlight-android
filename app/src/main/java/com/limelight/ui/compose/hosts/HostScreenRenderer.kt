@@ -42,19 +42,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.R
+import androidx.compose.runtime.remember
 import com.limelight.computers.model.HostConnectionState
 import com.limelight.computers.model.HostRuntimeSnapshot
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 
-/** Material 3 host browser. Host discovery and operations stay in PcView. */
+import com.limelight.preferences.SettingsCoordinator
+import com.limelight.ui.compose.components.HomeNavigation
+import com.limelight.ui.compose.theme.MoonlightPageRoot
+import com.limelight.ui.compose.theme.useMiuix
+import com.limelight.MoonlightAboutPage
+
+/** Host browser. Host discovery and operations stay in PcView. */
 class HostScreenRenderer(
     private val context: Context,
+    private val settings: SettingsCoordinator,
     private var listener: Listener?,
 ) {
     interface Listener {
         fun onRefreshRequested()
-        fun onSettingsRequested()
         fun onAddComputerRequested()
         fun onStreamRequested(host: HostRuntimeSnapshot)
         fun onAppsRequested(host: HostRuntimeSnapshot)
@@ -87,7 +94,13 @@ class HostScreenRenderer(
             )
             view.setContent {
                 MoonlightThemeFromSettings {
-                    HostScreen(state)
+                    MoonlightPageRoot {
+                        HomeNavigation(
+                            hosts = { HostScreen(state) },
+                            settings = { remember(settings) { settings.renderer() }.EmbeddedSettings() },
+                            about = { MoonlightAboutPage() },
+                        )
+                    }
                 }
             }
         }
@@ -117,6 +130,13 @@ class HostScreenRenderer(
 
     @Composable
     private fun HostScreen(state: State) {
+        if (useMiuix) {
+            MiuixHosts(
+                state.title, state.hosts, state.showEmptyState, state.hostsWithRecentStreams,
+                listener, ::primaryActionText, ::statusText,
+            )
+            return
+        }
         MoonlightScreen(
             title = state.title,
             actions = {
@@ -124,12 +144,6 @@ class HostScreenRenderer(
                     Icon(
                         painter = painterResource(R.drawable.ic_m3_restart),
                         contentDescription = stringResource(R.string.host_refresh),
-                    )
-                }
-                IconButton(onClick = { listener?.onSettingsRequested() }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_m3_settings),
-                        contentDescription = stringResource(R.string.settings_title),
                     )
                 }
             },

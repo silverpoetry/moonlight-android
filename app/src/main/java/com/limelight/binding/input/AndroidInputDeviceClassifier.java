@@ -24,28 +24,11 @@ final class AndroidInputDeviceClassifier {
                                 " is internal by hardcoded mapping");
                 return false;
             case USE_PLATFORM_VALUE:
-                return readPlatformValue(device);
+                return device.isExternal();
             default:
                 throw new AssertionError(
                         "Unhandled external-device resolution: " +
                                 resolution);
-        }
-    }
-
-    private static boolean readPlatformValue(InputDevice device) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return device.isExternal();
-        }
-        try {
-            return (Boolean) device.getClass()
-                    .getMethod("isExternal")
-                    .invoke(device);
-        }
-        catch (ReflectiveOperationException |
-                ClassCastException ignored) {
-            // Unknown legacy devices are treated as external so their Back
-            // button cannot unexpectedly navigate out of the stream.
-            return true;
         }
     }
 }

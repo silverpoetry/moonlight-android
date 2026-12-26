@@ -2,7 +2,6 @@ package com.limelight.binding.input.touch;
 
 import android.content.Context;
 import android.graphics.Matrix;
-import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -423,8 +422,7 @@ public final class TouchInputController {
                     cancelLegacyTouchContexts();
                     return true;
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+                if ((event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
                     context.cancelTouch();
                 }
                 else {

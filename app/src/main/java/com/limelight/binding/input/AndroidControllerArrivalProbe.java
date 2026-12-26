@@ -69,8 +69,7 @@ final class AndroidControllerArrivalProbe {
                                 device,
                                 MotionEvent.AXIS_HAT_Y) != null)
                 .hasAdvancedInputDeviceApis(
-                        Build.VERSION.SDK_INT >=
-                                Build.VERSION_CODES.S)
+                        true)
                 .hasQuadVibrators(
                         runtimeCapabilities.hasQuadVibrators)
                 .hasVibratorManager(
@@ -102,18 +101,6 @@ final class AndroidControllerArrivalProbe {
     private static boolean hasButtonUnderTouchpad(
             InputDevice device,
             byte type) {
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O) {
-            try {
-                return (Boolean) device.getClass()
-                        .getMethod("hasButtonUnderPad")
-                        .invoke(device);
-            }
-            catch (ReflectiveOperationException |
-                    ClassCastException ignored) {
-                // The hidden API is optional. Fall through to type inference.
-            }
-        }
-
         return type == MoonBridge.LI_CTYPE_PS;
     }
 

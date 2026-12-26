@@ -1,6 +1,5 @@
 package com.limelight.binding.input.touch;
 
-import android.os.Build;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 
@@ -214,8 +213,7 @@ public final class SoftKeyboardGestureDetector {
         }
 
         updateEligibility(event);
-        boolean canceled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+        boolean canceled = (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
         boolean triggered = armed &&
                 eligible &&
                 configuredFingerCount == requestedFingerCount &&

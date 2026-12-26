@@ -43,7 +43,6 @@
     <string name="ip_hint">IP adres van GeForce PC</string>
     <string name="yes">Ja</string>
     <string name="no">Nee</string>
-    <string name="lost_connection">Verbinding met PC verloren</string>
     <!-- AppList activity -->
     <string name="applist_menu_resume">Hervat Sessie</string>
     <string name="applist_menu_quit">Stop Sessie</string>

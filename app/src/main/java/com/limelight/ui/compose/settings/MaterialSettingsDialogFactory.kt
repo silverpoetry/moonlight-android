@@ -2,8 +2,6 @@ package com.limelight.ui.compose.settings
 
 import android.app.Activity
 import android.app.Dialog
-import android.graphics.Color
-import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
@@ -39,7 +37,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.core.graphics.drawable.toDrawable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -55,6 +52,10 @@ import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.settings.stream.CustomResolution
 import com.limelight.ui.compose.components.MoonlightDialogSurface
+import com.limelight.ui.compose.components.showWithMoonlightStyle
+import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.theme.useMiuix
+import androidx.compose.foundation.layout.ColumnScope
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import kotlin.math.roundToInt
@@ -101,7 +102,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         SettingsDialogCard(title = title) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 520.dp)
+                    .weight(1f, fill = false).heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 entries.indices.forEach { index ->
@@ -109,10 +110,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                     ListItem(
                         headlineContent = { Text(entries[index].toString()) },
                         leadingContent = {
-                            RadioButton(
-                                selected = value == currentValue,
-                                onClick = null,
-                            )
+                            ChoiceIndicator(value == currentValue)
                         },
                         colors = ListItemDefaults.colors(
                             containerColor = ComposeColor.Transparent,
@@ -150,7 +148,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
             SettingsDialogCard(title = title) {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 520.dp)
+                        .weight(1f, fill = false).heightIn(max = 520.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     entries.indices.forEach { index ->
@@ -163,10 +161,12 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                                 Text(summaries[index].toString())
                             },
                             leadingContent = {
-                                Checkbox(
-                                    checked = selected.contains(value),
-                                    onCheckedChange = null,
-                                )
+                                if (useMiuix) {
+                                    top.yukonga.miuix.kmp.basic.Checkbox(
+                                        state = androidx.compose.ui.state.ToggleableState(selected.contains(value)),
+                                        onClick = null,
+                                    )
+                                } else Checkbox(checked = selected.contains(value), onCheckedChange = null)
                             },
                             colors = ListItemDefaults.colors(
                                 containerColor = ComposeColor.Transparent,
@@ -186,7 +186,17 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                         )
                     }
                 }
-                Row(
+                if (useMiuix) {
+                    MiDialogButtons(
+                        onCancel = dialog::dismiss,
+                        onConfirm = {
+                            listener.onSelected(selected.toTypedArray())
+                            dialog.dismiss()
+                        },
+                        confirmText = activity.getString(R.string.settings_import_action),
+                        enabled = selected.isNotEmpty(),
+                    )
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
@@ -264,17 +274,14 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         SettingsDialogCard(title = title) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 420.dp)
+                    .weight(1f, fill = false).heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 options.forEach { option ->
                     ListItem(
                         headlineContent = { Text(option.label) },
                         leadingContent = {
-                            RadioButton(
-                                selected = option.value == selectedValue,
-                                onClick = null,
-                            )
+                            ChoiceIndicator(option.value == selectedValue)
                         },
                         trailingContent = if (option.custom) {
                             {
@@ -597,15 +604,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
             }
         }
         dialog.setContentView(composeView)
-        dialog.show()
-        dialog.window?.apply {
-            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-            setDimAmount(0.45f)
-            setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
+        dialog.showWithMoonlightStyle()
         return dialog
     }
 
@@ -648,19 +647,31 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
     @Composable
     private fun SettingsDialogCard(
         title: CharSequence,
-        content: @Composable () -> Unit,
+        content: @Composable ColumnScope.() -> Unit,
     ) {
-        MoonlightDialogSurface(maxWidth = 520.dp) {
+        MoonlightDialogSurface(
+            modifier = Modifier.padding(vertical = if (useMiuix) 16.dp else 0.dp),
+            maxWidth = 520.dp,
+        ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.padding(if (useMiuix) 18.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (useMiuix) 12.dp else 18.dp),
             ) {
                 Text(
                     text = title.toString(),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = if (useMiuix) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                 )
                 content()
             }
+        }
+    }
+
+    @Composable
+    private fun ChoiceIndicator(selected: Boolean) {
+        if (useMiuix) {
+            top.yukonga.miuix.kmp.basic.RadioButton(selected, onClick = null)
+        } else {
+            RadioButton(selected, onClick = null)
         }
     }
 
@@ -669,6 +680,10 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         onCancel: () -> Unit,
         onConfirm: () -> Unit,
     ) {
+        if (useMiuix) {
+            MiDialogButtons(onCancel, onConfirm)
+            return
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,

@@ -1,15 +1,11 @@
 package com.limelight.binding.input;
 
-import android.media.AudioAttributes;
-import android.os.Build;
 import android.os.CombinedVibration;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.view.InputDevice;
-
-import androidx.annotation.RequiresApi;
 
 import com.limelight.settings.controller.ControllerSettings;
 import com.limelight.settings.controller.ControllerSettingsState;
@@ -89,30 +85,24 @@ final class ControllerVibrationRenderer {
         }
 
         Vibrator inputVibrator;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager inputManager =
-                    inputDevice.getVibratorManager();
-            if (hasControlledVibrators(inputManager, 4)) {
-                return managerTarget(inputManager, true);
-            }
-            if (hasControlledVibrators(inputManager, 2)) {
-                return managerTarget(inputManager, false);
-            }
-            inputVibrator = inputManager.getDefaultVibrator();
-        } else {
-            inputVibrator = getInputDeviceVibratorBeforeS(inputDevice);
+        VibratorManager inputManager =
+                inputDevice.getVibratorManager();
+        if (hasControlledVibrators(inputManager, 4)) {
+            return managerTarget(inputManager, true);
         }
+        if (hasControlledVibrators(inputManager, 2)) {
+            return managerTarget(inputManager, false);
+        }
+        inputVibrator = inputManager.getDefaultVibrator();
         if (inputVibrator.hasVibrator()) {
             return singleTarget(inputVibrator, false);
         }
         if (!external) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (hasControlledVibrators(deviceVibratorManager, 4)) {
-                    return managerTarget(deviceVibratorManager, true);
-                }
-                if (hasControlledVibrators(deviceVibratorManager, 2)) {
-                    return managerTarget(deviceVibratorManager, false);
-                }
+            if (hasControlledVibrators(deviceVibratorManager, 4)) {
+                return managerTarget(deviceVibratorManager, true);
+            }
+            if (hasControlledVibrators(deviceVibratorManager, 2)) {
+                return managerTarget(deviceVibratorManager, false);
             }
             if (deviceVibrator.hasVibrator()) {
                 return singleTarget(deviceVibrator, true);
@@ -135,8 +125,7 @@ final class ControllerVibrationRenderer {
         target.lowFrequencyMotor = lowFrequencyMotor;
         target.highFrequencyMotor = highFrequencyMotor;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                target.vibratorManager != null) {
+        if (target.vibratorManager != null) {
             if (target.quadVibrators) {
                 renderQuad(target);
             } else {
@@ -168,8 +157,7 @@ final class ControllerVibrationRenderer {
         Objects.requireNonNull(target, "target");
         target.leftTriggerMotor = leftTriggerMotor;
         target.rightTriggerMotor = rightTriggerMotor;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                target.hasQuadVibrators()) {
+        if (target.hasQuadVibrators()) {
             renderQuad(target);
         }
     }
@@ -188,8 +176,7 @@ final class ControllerVibrationRenderer {
         if (target == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                target.vibratorManager != null) {
+        if (target.vibratorManager != null) {
             target.vibratorManager.cancel();
         } else if (target.vibrator != null) {
             target.vibrator.cancel();
@@ -200,7 +187,6 @@ final class ControllerVibrationRenderer {
         deviceVibrator.cancel();
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private static boolean hasControlledVibrators(
             VibratorManager vibratorManager,
             int expectedCount) {
@@ -220,7 +206,6 @@ final class ControllerVibrationRenderer {
         return true;
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private void renderDual(Target target) {
         int[] amplitudes = ControllerRumbleAmplitudes.dual(
                 target.lowFrequencyMotor,
@@ -229,7 +214,6 @@ final class ControllerVibrationRenderer {
         renderParallel(target.vibratorManager, amplitudes);
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private void renderQuad(Target target) {
         int[] amplitudes = ControllerRumbleAmplitudes.quad(
                 target.lowFrequencyMotor,
@@ -240,7 +224,6 @@ final class ControllerVibrationRenderer {
         renderParallel(target.vibratorManager, amplitudes);
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private static void renderParallel(
             VibratorManager vibratorManager,
             int[] amplitudes) {
@@ -264,9 +247,7 @@ final class ControllerVibrationRenderer {
 
         VibrationAttributes.Builder attributes =
                 new VibrationAttributes.Builder();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            attributes.setUsage(VibrationAttributes.USAGE_MEDIA);
-        }
+        attributes.setUsage(VibrationAttributes.USAGE_MEDIA);
         vibratorManager.vibrate(
                 combination.combine(),
                 attributes.build());
@@ -279,8 +260,7 @@ final class ControllerVibrationRenderer {
             short highFrequencyMotor) {
         ControllerSettings settings = settingsState.get();
         boolean amplitudeControlAvailable =
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        vibrator.hasAmplitudeControl();
+                vibrator.hasAmplitudeControl();
         SingleVibratorRumblePlan plan =
                 SingleVibratorRumblePlan.create(
                         lowFrequencyMotor,
@@ -302,10 +282,6 @@ final class ControllerVibrationRenderer {
                 vibrateStrong(vibrator, CONTINUOUS_DURATION_MS);
                 return;
             case AMPLITUDE_CONTINUOUS:
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    throw new AssertionError(
-                            "Amplitude plan below Android O");
-                }
                 renderAmplitude(vibrator, plan.getAmplitude());
                 return;
             case PWM_CONTINUOUS:
@@ -319,22 +295,17 @@ final class ControllerVibrationRenderer {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     private static void renderAmplitude(
             Vibrator vibrator,
             int amplitude) {
         VibrationEffect effect = VibrationEffect.createOneShot(
                 CONTINUOUS_DURATION_MS,
                 amplitude);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            VibrationAttributes attributes =
-                    new VibrationAttributes.Builder()
-                            .setUsage(VibrationAttributes.USAGE_MEDIA)
-                            .build();
-            vibrator.vibrate(effect, attributes);
-        } else {
-            vibrateEffectBeforeTiramisu(vibrator, effect);
-        }
+        VibrationAttributes attributes =
+                new VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_MEDIA)
+                        .build();
+        vibrator.vibrate(effect, attributes);
     }
 
     private static void renderPwm(
@@ -342,71 +313,19 @@ final class ControllerVibrationRenderer {
             long onTimeMs,
             long offTimeMs) {
         long[] pattern = {0, onTimeMs, offTimeMs};
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            VibrationAttributes attributes =
-                    new VibrationAttributes.Builder()
-                            .setUsage(VibrationAttributes.USAGE_MEDIA)
-                            .build();
-            vibrator.vibrate(
-                    VibrationEffect.createWaveform(pattern, 0),
-                    attributes);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrateEffectBeforeTiramisu(
-                    vibrator,
-                    VibrationEffect.createWaveform(pattern, 0));
-        } else {
-            vibrateWaveformBeforeOreo(vibrator, pattern);
-        }
-    }
-
-    /** InputDevice exposes its single-vibrator path only through this API below S. */
-    @SuppressWarnings("deprecation")
-    private static Vibrator getInputDeviceVibratorBeforeS(
-            InputDevice inputDevice) {
-        return inputDevice.getVibrator();
+        VibrationAttributes attributes =
+                new VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_MEDIA)
+                        .build();
+        vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, 0),
+                attributes);
     }
 
     private static void vibrateStrong(Vibrator vibrator, long durationMs) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(
-                    durationMs,
-                    VibrationEffect.DEFAULT_AMPLITUDE));
-        } else {
-            vibrateStrongBeforeOreo(vibrator, durationMs);
-        }
-    }
-
-    /** API 26-32 media/game vibration overload retained for matching stream haptics. */
-    @RequiresApi(Build.VERSION_CODES.O)
-    @SuppressWarnings("deprecation")
-    private static void vibrateEffectBeforeTiramisu(
-            Vibrator vibrator,
-            VibrationEffect effect) {
-        AudioAttributes attributes =
-                new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .build();
-        vibrator.vibrate(effect, attributes);
-    }
-
-    /** API 23-25 compatibility path; VibrationEffect starts at API 26. */
-    @SuppressWarnings("deprecation")
-    private static void vibrateStrongBeforeOreo(
-            Vibrator vibrator,
-            long durationMs) {
-        vibrator.vibrate(durationMs);
-    }
-
-    /** API 23-25 compatibility path for repeating PWM vibration. */
-    @SuppressWarnings("deprecation")
-    private static void vibrateWaveformBeforeOreo(
-            Vibrator vibrator,
-            long[] pattern) {
-        AudioAttributes attributes =
-                new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .build();
-        vibrator.vibrate(pattern, 0, attributes);
+        vibrator.vibrate(VibrationEffect.createOneShot(
+                durationMs,
+                VibrationEffect.DEFAULT_AMPLITUDE));
     }
 
     private static Target managerTarget(

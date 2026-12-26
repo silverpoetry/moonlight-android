@@ -2,8 +2,10 @@
 <resources>
 
     <style name="AppBaseTheme" parent="android:Theme.Material">
-        <item name="android:statusBarColor">#212121</item>
-        <item name="android:navigationBarColor">#212121</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <!-- Application theme. -->
@@ -16,7 +18,11 @@
 
     <!-- System starting window. The platform owns the surface until PcView's first frame. -->
     <style name="LaunchTheme" parent="AppTheme">
-        <item name="android:windowBackground">@drawable/launch_window_background</item>
+        <item name="android:windowBackground">@color/launch_window_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_window_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_splash_empty</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/launch_window_surface</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/launch_branding</item>
     </style>
 
     <style name="StreamBaseTheme" parent="AppBaseTheme">
@@ -44,10 +50,15 @@
     </style>
 
     <!-- API-specific stream-view behavior is added by version-qualified styles. -->
-    <style name="StreamSurfacePlatformBehavior" />
+    <style name="StreamSurfacePlatformBehavior">
+        <item name="android:focusedByDefault">true</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
 
     <!-- API 33+ asks the window manager to keep important overlays unobscured. -->
-    <style name="StreamOverlayPlatformBehavior" />
+    <style name="StreamOverlayPlatformBehavior">
+        <item name="android:preferKeepClear">true</item>
+    </style>
 
     <declare-styleable name="ApertureViewGroup">
         <attr name="aperture_color1" format="color" />
@@ -59,10 +70,12 @@
     </declare-styleable>
 
 
-    <style name="BaseActivityTheme" parent="AppTheme">
-        <!-- All customizations that are NOT specific to a particular API-level can go here. -->
+    <style name="BaseActivityTheme" parent="android:Theme.Material.Light">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <!--

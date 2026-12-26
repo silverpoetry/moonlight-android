@@ -43,7 +43,6 @@
     <string name="ip_hint">Dirección IP del host del ordenador</string>
     <string name="yes">Si</string>
     <string name="no">No</string>
-    <string name="lost_connection">Conexión perdida</string>
     <!-- AppList activity -->
     <string name="applist_menu_resume">Reanudar sesión</string>
     <string name="applist_menu_quit">Cerrar sesión</string>

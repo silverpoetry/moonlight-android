@@ -263,17 +263,13 @@ try {
         'xxxhdpi' = 4.0
     }
 
-    foreach ($density in $densityScales.Keys) {
-        $size = [int][Math]::Round(48 * $densityScales[$density])
-        $legacy = New-LegacyLauncherIcon -Source $launcherSource -Size $size
-        try {
-            Save-Png -Image $legacy -Path (
-                Join-Path $ProjectRoot "app\src\main\res\mipmap-$density\ic_app.png"
-            )
-        }
-        finally {
-            $legacy.Dispose()
-        }
+    # Keep the README preview separate from the adaptive Android resources.
+    $preview = New-LegacyLauncherIcon -Source $launcherSource -Size 192
+    try {
+        Save-Png -Image $preview -Path (Join-Path $ProjectRoot "branding\ic_app.png")
+    }
+    finally {
+        $preview.Dispose()
     }
 
     $mattedForeground = Get-MattedForeground -Source $launcherSource

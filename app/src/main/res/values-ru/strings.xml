@@ -50,7 +50,6 @@
     <string name="ip_hint">IP-адрес компьютера с GeForce</string>
     <string name="yes">Да</string>
     <string name="no">Нет</string>
-    <string name="lost_connection">Потеряно соединение с PC</string>
     <!-- AppList activity -->
     <string name="applist_menu_resume">Возобновить сессию</string>
     <string name="applist_menu_quit">Выйти из сессии</string>

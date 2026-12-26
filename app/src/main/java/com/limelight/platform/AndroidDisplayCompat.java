@@ -7,9 +7,6 @@ import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.view.Display;
-import android.view.WindowManager;
-
-import androidx.annotation.RequiresApi;
 
 import java.util.Objects;
 
@@ -24,11 +21,9 @@ public final class AndroidDisplayCompat {
     /** Returns the display that currently owns the Activity window. */
     public static Display getActivityDisplay(Activity activity) {
         Objects.requireNonNull(activity, "activity");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Display display = activity.getDisplay();
-            if (display != null) {
-                return display;
-            }
+        Display display = activity.getDisplay();
+        if (display != null) {
+            return display;
         }
         return getLegacyActivityDisplay(activity);
     }
@@ -48,10 +43,7 @@ public final class AndroidDisplayCompat {
     /** Returns the drawable size of the Activity window. */
     public static Point getWindowSize(Activity activity) {
         Objects.requireNonNull(activity, "activity");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return getCurrentWindowSize(activity);
-        }
-        return getLegacyWindowSize(getActivityDisplay(activity));
+        return getCurrentWindowSize(activity);
     }
 
     /**
@@ -83,7 +75,6 @@ public final class AndroidDisplayCompat {
         return display;
     }
 
-    @RequiresApi(Build.VERSION_CODES.R)
     private static Point getCurrentWindowSize(Activity activity) {
         Rect bounds = activity.getWindowManager()
                 .getCurrentWindowMetrics()
@@ -94,13 +85,6 @@ public final class AndroidDisplayCompat {
     @SuppressWarnings("deprecation")
     private static Display getLegacyActivityDisplay(Activity activity) {
         return activity.getWindowManager().getDefaultDisplay();
-    }
-
-    @SuppressWarnings("deprecation")
-    private static Point getLegacyWindowSize(Display display) {
-        Point size = new Point();
-        display.getSize(size);
-        return size;
     }
 
     @SuppressWarnings("deprecation")

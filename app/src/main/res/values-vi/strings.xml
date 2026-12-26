@@ -116,7 +116,6 @@
     <string name="title_checkbox_enable_sops">Tối ưu hoá cài đặt trò chơi</string>
     <string name="help">Trợ giúp</string>
     <string name="title_details">Chi tiết</string>
-    <string name="lost_connection">Đã mất kết nối đến PC</string>
     <string name="no">Không</string>
     <string name="conn_establishing_msg">Đang bắt đầu kết nối</string>
     <string name="wol_fail">Gửi các gói Wake-On-LAN thất bại</string>

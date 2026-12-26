@@ -86,9 +86,9 @@ app
   lifetime of each Gradle invocation. Independent invocations wait rather than
   concurrently rewriting AGP intermediates; tasks within one invocation stay
   parallel-capable.
-- The app compiles and targets API 37 with API 23 as its minimum. This explicit
-  Android 6.0 baseline allows current Activity, Core, Compose, and Material 3
-  releases instead of maintaining an obsolete UI dependency branch.
+- The app compiles with SDK 37.2, targets API 37 and requires Android 13
+  (API 33). The Miuix and Material 3 presentations share the same Compose BOM.
+  The native build targets the same minimum API as the application.
 - AGP 9.3.1's `BidiSpoofing` detector is isolated because it crashes before
   reporting. The mandatory cacheable `verifyNoBidiControls` task replaces it
   with a source-wide scan; all other lint findings remain warnings-as-errors.

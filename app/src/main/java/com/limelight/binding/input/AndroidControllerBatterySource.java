@@ -1,7 +1,6 @@
 package com.limelight.binding.input;
 
 import android.hardware.BatteryState;
-import android.os.Build;
 import android.view.InputDevice;
 
 import org.cgutman.shieldcontrollerextensions.SceChargingState;
@@ -31,13 +30,11 @@ final class AndroidControllerBatterySource
 
     @Override
     public ControllerBatterySample sample() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BatteryState batteryState = inputDevice.getBatteryState();
-            if (batteryState.isPresent()) {
-                return new ControllerBatterySample(
-                        batteryState.getStatus(),
-                        batteryState.getCapacity());
-            }
+        BatteryState batteryState = inputDevice.getBatteryState();
+        if (batteryState.isPresent()) {
+            return new ControllerBatterySample(
+                    batteryState.getStatus(),
+                    batteryState.getCapacity());
         }
 
         if (!sceManager.isRecognizedDevice(inputDevice)) {

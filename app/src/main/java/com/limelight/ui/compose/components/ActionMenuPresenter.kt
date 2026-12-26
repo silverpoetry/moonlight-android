@@ -2,8 +2,6 @@ package com.limelight.ui.compose.components
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
-import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
@@ -29,11 +27,13 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toDrawable
 import com.limelight.R
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button as MiButton
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 
-/** Lifecycle-bound Material 3 action dialog used by host and app menus. */
+/** Lifecycle-bound action dialog used by host and app menus. */
 class ActionMenuPresenter(private val context: Context) {
     data class Action(
         val label: CharSequence,
@@ -82,15 +82,7 @@ class ActionMenuPresenter(private val context: Context) {
             }
             onDismiss?.run()
         }
-        dialog.show()
-        dialog.window?.apply {
-            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-            setDimAmount(0.45f)
-            setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
+        dialog.showWithMoonlightStyle()
     }
 
     fun dismiss() {
@@ -109,6 +101,32 @@ class ActionMenuPresenter(private val context: Context) {
         onAction: (Action) -> Unit,
         onDismiss: () -> Unit,
     ) {
+        if (useMiuix) {
+            MoonlightDialogSurface(Modifier.padding(vertical = 16.dp), maxWidth = 480.dp) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                    BasicComponent(title = title.toString(), summary = status?.toString())
+                    Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                        actions.forEach { action ->
+                            BasicComponent(
+                                title = action.label.toString(),
+                                startAction = if (action.iconRes == 0) null else {
+                                    {
+                                        Icon(painterResource(action.iconRes), null,
+                                            Modifier.padding(end = 16.dp).size(23.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                },
+                                onClick = { onAction(action) },
+                            )
+                        }
+                    }
+                    MiButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text(context.getString(R.string.settings_cancel))
+                    }
+                }
+            }
+            return
+        }
         MoonlightDialogSurface(maxWidth = 480.dp) {
             Column(
                 modifier = Modifier.padding(vertical = 16.dp),

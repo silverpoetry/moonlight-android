@@ -255,7 +255,6 @@ class ClipboardSyncController implements ClipboardManager.OnPrimaryClipChangedLi
             return;
         }
 
-
         if (mimeType == MoonBridge.LI_CLIPBOARD_MIME_TEXT_UTF8 &&
                 canReceiveFromHost(MoonBridge.LI_CLIPBOARD_CAP_TEXT) &&
             isValidUtf8Text(data)) {
@@ -945,7 +944,7 @@ class ClipboardSyncController implements ClipboardManager.OnPrimaryClipChangedLi
     }
 
     private long clipTimestamp(ClipDescription description) {
-        if (description != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (description != null) {
             long timestamp = description.getTimestamp();
             if (timestamp != 0) {
                 return timestamp;
@@ -1296,7 +1295,6 @@ class ClipboardSyncController implements ClipboardManager.OnPrimaryClipChangedLi
             throw new AssertionError(error);
         }
     }
-
 
     private static final class PendingImePaste {
         final CountDownLatch completion = new CountDownLatch(1);

@@ -56,7 +56,6 @@
     <string name="conn_terminated_msg">Förbindelsen avbröts.</string>
     <string name="yes">Ja</string>
     <string name="no">Nej</string>
-    <string name="lost_connection">Tappade fogning till dator</string>
     <string name="title_details">Detaljer</string>
     <string name="help">Hjälp</string>
     <string name="delete_pc_msg">Är du säker på att du vill ta bort den här datorn\?</string>

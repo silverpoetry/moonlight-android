@@ -1,12 +1,10 @@
 package com.limelight.utils;
 
-import androidx.annotation.RequiresApi;
 import android.content.Context;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
-import android.os.Build;
 
 import com.limelight.R;
 import com.limelight.computers.model.HostIdentity;
@@ -25,16 +23,10 @@ public class ShortcutHelper {
 
     public ShortcutHelper(Context context) {
         this.context = context;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            sm = context.getSystemService(ShortcutManager.class);
-        }
-        else {
-            sm = null;
-        }
+        sm = context.getSystemService(ShortcutManager.class);
         this.tvChannelHelper = new TvChannelHelper(context);
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N_MR1)
     private void reapShortcutsForDynamicAdd() {
         List<ShortcutInfo> dynamicShortcuts = sm.getDynamicShortcuts();
         while (!dynamicShortcuts.isEmpty() && dynamicShortcuts.size() >= sm.getMaxShortcutCountPerActivity()) {
@@ -48,7 +40,6 @@ public class ShortcutHelper {
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N_MR1)
     private List<ShortcutInfo> getAllShortcuts() {
         LinkedList<ShortcutInfo> list = new LinkedList<>();
         list.addAll(sm.getDynamicShortcuts());
@@ -56,7 +47,6 @@ public class ShortcutHelper {
         return list;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N_MR1)
     private ShortcutInfo getInfoForId(String id) {
         List<ShortcutInfo> shortcuts = getAllShortcuts();
 
@@ -69,7 +59,6 @@ public class ShortcutHelper {
         return null;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N_MR1)
     private boolean isExistingDynamicShortcut(String id) {
         for (ShortcutInfo si : sm.getDynamicShortcuts()) {
             if (si.getId().equals(id)) {
@@ -82,10 +71,8 @@ public class ShortcutHelper {
 
     public void reportComputerShortcutUsed(HostIdentity host) {
         String hostId = host.getId().getValue();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            if (getInfoForId(hostId) != null) {
-                sm.reportShortcutUsed(hostId);
-            }
+        if (getInfoForId(hostId) != null) {
+            sm.reportShortcutUsed(hostId);
         }
     }
 
@@ -99,41 +86,39 @@ public class ShortcutHelper {
             boolean forceAdd,
             boolean newlyPaired) {
         String hostId = host.getId().getValue();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            ShortcutInfo sinfo = new ShortcutInfo.Builder(context, hostId)
-                    .setIntent(AndroidShortcutIntentFactory
-                            .createHostIntent(context, host))
-                    .setShortLabel(host.getAdvertisedName())
-                    .setLongLabel(host.getAdvertisedName())
-                    .setIcon(Icon.createWithResource(context, R.mipmap.ic_pc_scut))
-                    .build();
+        ShortcutInfo sinfo = new ShortcutInfo.Builder(context, hostId)
+                .setIntent(AndroidShortcutIntentFactory
+                        .createHostIntent(context, host))
+                .setShortLabel(host.getAdvertisedName())
+                .setLongLabel(host.getAdvertisedName())
+                .setIcon(Icon.createWithResource(context, R.mipmap.ic_pc_scut))
+                .build();
 
-            ShortcutInfo existingSinfo = getInfoForId(hostId);
-            if (existingSinfo != null) {
-                // Update in place
-                sm.updateShortcuts(Collections.singletonList(sinfo));
-                sm.enableShortcuts(Collections.singletonList(hostId));
+        ShortcutInfo existingSinfo = getInfoForId(hostId);
+        if (existingSinfo != null) {
+            // Update in place
+            sm.updateShortcuts(Collections.singletonList(sinfo));
+            sm.enableShortcuts(Collections.singletonList(hostId));
+        }
+
+        // Reap shortcuts to make space for this if it's new
+        // NOTE: This CAN'T be an else on the above if, because it's
+        // possible that we have an existing shortcut but it's not a dynamic one.
+        if (!isExistingDynamicShortcut(hostId)) {
+            // To avoid a random carousel of shortcuts popping in and out based on polling status,
+            // we only add shortcuts if it's not at the limit or the user made a conscious action
+            // to interact with this PC.
+
+            if (forceAdd) {
+                // This should free an entry for us to add one below
+                reapShortcutsForDynamicAdd();
             }
 
-            // Reap shortcuts to make space for this if it's new
-            // NOTE: This CAN'T be an else on the above if, because it's
-            // possible that we have an existing shortcut but it's not a dynamic one.
-            if (!isExistingDynamicShortcut(hostId)) {
-                // To avoid a random carousel of shortcuts popping in and out based on polling status,
-                // we only add shortcuts if it's not at the limit or the user made a conscious action
-                // to interact with this PC.
-
-                if (forceAdd) {
-                    // This should free an entry for us to add one below
-                    reapShortcutsForDynamicAdd();
-                }
-
-                // We still need to check the maximum shortcut count even after reaping,
-                // because there's a possibility that it could be zero.
-                if (sm.getDynamicShortcuts().size() < sm.getMaxShortcutCountPerActivity()) {
-                    // Add a shortcut if there is room
-                    sm.addDynamicShortcuts(Collections.singletonList(sinfo));
-                }
+            // We still need to check the maximum shortcut count even after reaping,
+            // because there's a possibility that it could be zero.
+            if (sm.getDynamicShortcuts().size() < sm.getMaxShortcutCountPerActivity()) {
+                // Add a shortcut if there is room
+                sm.addDynamicShortcuts(Collections.singletonList(sinfo));
             }
         }
 
@@ -152,7 +137,6 @@ public class ShortcutHelper {
         return host.getId().getValue() + app.getAppId();
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public boolean createPinnedGameShortcut(
             HostIdentity host,
             NvApp app,
@@ -187,22 +171,20 @@ public class ShortcutHelper {
             CharSequence reason) {
         String hostId = host.getId().getValue();
         tvChannelHelper.deleteChannel(host);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            // Delete the computer shortcut itself
-            if (getInfoForId(hostId) != null) {
-                sm.disableShortcuts(Collections.singletonList(hostId), reason);
-            }
-
-            // Delete all associated app shortcuts too
-            List<ShortcutInfo> shortcuts = getAllShortcuts();
-            LinkedList<String> appShortcutIds = new LinkedList<>();
-            for (ShortcutInfo info : shortcuts) {
-                if (info.getId().startsWith(hostId)) {
-                    appShortcutIds.add(info.getId());
-                }
-            }
-            sm.disableShortcuts(appShortcutIds, reason);
+        // Delete the computer shortcut itself
+        if (getInfoForId(hostId) != null) {
+            sm.disableShortcuts(Collections.singletonList(hostId), reason);
         }
+
+        // Delete all associated app shortcuts too
+        List<ShortcutInfo> shortcuts = getAllShortcuts();
+        LinkedList<String> appShortcutIds = new LinkedList<>();
+        for (ShortcutInfo info : shortcuts) {
+            if (info.getId().startsWith(hostId)) {
+                appShortcutIds.add(info.getId());
+            }
+        }
+        sm.disableShortcuts(appShortcutIds, reason);
     }
 
     public void disableAppShortcut(
@@ -210,20 +192,16 @@ public class ShortcutHelper {
             NvApp app,
             CharSequence reason) {
         tvChannelHelper.deleteProgram(host, app);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            String id = getShortcutIdForGame(host, app);
-            if (getInfoForId(id) != null) {
-                sm.disableShortcuts(Collections.singletonList(id), reason);
-            }
+        String id = getShortcutIdForGame(host, app);
+        if (getInfoForId(id) != null) {
+            sm.disableShortcuts(Collections.singletonList(id), reason);
         }
     }
 
     public void enableAppShortcut(HostIdentity host, NvApp app) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            String id = getShortcutIdForGame(host, app);
-            if (getInfoForId(id) != null) {
-                sm.enableShortcuts(Collections.singletonList(id));
-            }
+        String id = getShortcutIdForGame(host, app);
+        if (getInfoForId(id) != null) {
+            sm.enableShortcuts(Collections.singletonList(id));
         }
     }
 }

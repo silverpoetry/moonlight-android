@@ -38,7 +38,6 @@ import com.limelight.utils.CacheHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
-import com.limelight.utils.UiHelper;
 
 import android.app.Service;
 import android.content.ComponentName;
@@ -46,7 +45,6 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import com.limelight.utils.UiToast;
@@ -589,9 +587,7 @@ public class AppView extends BaseActivity {
         setContentView(applicationScreenRenderer.createRootView());
 
         // Allow floating expanded PiP overlays while browsing apps
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setShouldDockBigOverlays(false);
-        }
+        setShouldDockBigOverlays(false);
 
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
         uuidString = getIntent().getStringExtra(UUID_EXTRA);
@@ -1017,8 +1013,7 @@ public class AppView extends BaseActivity {
     }
 
     private boolean canCreatePinnedShortcut(Bitmap artwork) {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                artwork != null;
+        return artwork != null;
     }
 
     private void updateUiWithServerinfo(final int runningAppId) {

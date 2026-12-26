@@ -69,8 +69,11 @@ app
 
 ## 界面架构
 
-非实时界面使用 Jetpack Compose 和 Material 3。`MoonlightTheme` 统一颜色、字体、形状、
-深浅色和动态取色策略。各功能渲染不可变页面状态，并向控制器发送语义事件。
+非实时界面使用 Jetpack Compose，默认采用 Miuix，也可切回 Material 3。
+`MoonlightThemeFromSettings` 统一深浅色与控件配色，`InterfaceStyleStore` 在本机保存风格、
+悬浮底栏及模糊选项。`HomeNavigation` 管理主机、设置、关于三个同级页面。浮栏在
+分页内容之外绘制，共享一次背景采样。独立详情页只采样滚动内容，关闭模糊后不创建采样层。
+`SettingsCoordinator` 由 Activity 持有，让内嵌设置页与独立详情页共用业务控制器和生命周期。
 
 主要界面按业务组织：
 
@@ -203,11 +206,11 @@ clipboard change -> bounded metadata/placeholder -> explicit paste or pull -> pa
 
 ## 平台与工具链
 
-- Android 6.0（API 23）及以上；
-- `compileSdk` / `targetSdk` 37；
+- Android 13（API 33）及以上；
+- `compileSdk` / `targetSdk` 37.2 / 37；
 - Java 11 字节码目标，构建 JDK 21；
 - Gradle 9.6.1、Android Gradle Plugin 9.3.1；
-- Kotlin 2.4.10、Compose BOM 2026.06.01；
+- Kotlin 2.4.10、Compose BOM 2026.11.01，Miuix 0.9.5-rc06；
 - Android NDK `27.0.12077973`；
 - 四个原生 ABI：`arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86`。
 

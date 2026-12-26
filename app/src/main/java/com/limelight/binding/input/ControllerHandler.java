@@ -1,6 +1,5 @@
 package com.limelight.binding.input;
 
-import androidx.annotation.RequiresApi;
 import android.app.Activity;
 import android.content.Context;
 import android.hardware.Sensor;
@@ -25,14 +24,12 @@ import android.view.Display;
 import androidx.core.content.ContextCompat;
 import com.limelight.utils.UiToast;
 
-import com.google.gson.Gson;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.driver.AbstractController;
 import com.limelight.binding.input.driver.UsbDriverListener;
 import com.limelight.binding.input.protocol.NvConnectionKeyboardInputSink;
 import com.limelight.nvstream.NvConnection;
-import com.limelight.nvstream.input.ControllerPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.settings.controller.ControllerSettings;
 import com.limelight.settings.controller.ControllerSettingsState;
@@ -40,7 +37,6 @@ import com.limelight.ui.GameGestures;
 
 import org.cgutman.shieldcontrollerextensions.SceManager;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
@@ -269,11 +265,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener,
                     }
                 };
         VibratorManager deviceVibratorManager =
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        ? (VibratorManager) activityContext
+                (VibratorManager) activityContext
                                 .getSystemService(
-                                        Context.VIBRATOR_MANAGER_SERVICE)
-                        : null;
+                                        Context.VIBRATOR_MANAGER_SERVICE);
 
         this.sceManager = new SceManager(activityContext);
         this.sceManager.start();
@@ -919,13 +913,6 @@ public class ControllerHandler implements InputManager.InputDeviceListener,
             return null;
         }
 
-        // HACK for https://issuetracker.google.com/issues/163120692
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
-            if (event.getDeviceId() == -1) {
-                return defaultContext;
-            }
-        }
-
         // Return the existing context if it exists
         InputDeviceContext context = inputDeviceContexts.get(event.getDeviceId());
         if (context != null) {
@@ -1251,21 +1238,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener,
     }
 
     private static Display getActivityDisplay(Activity activity) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Display display = activity.getDisplay();
-            if (display == null) {
-                throw new IllegalStateException(
-                        "Controller activity is not attached to a display");
-            }
-            return display;
+        Display display = activity.getDisplay();
+        if (display == null) {
+            throw new IllegalStateException(
+                    "Controller activity is not attached to a display");
         }
-        return getLegacyActivityDisplay(activity);
-    }
-
-    /** API 23-29 compatibility path; Activity.getDisplay() starts at API 30. */
-    @SuppressWarnings("deprecation")
-    private static Display getLegacyActivityDisplay(Activity activity) {
-        return activity.getWindowManager().getDefaultDisplay();
+        return display;
     }
 
     public void handleSetMotionEventState(

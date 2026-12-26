@@ -5,6 +5,13 @@ Moonlight for Android 建立在 Moonlight 社区长期维护的代码和协议�
 维护关系见 [CONTRIBUTORS.md](CONTRIBUTORS.md)，完整依赖策略见
 [DEPENDENCIES.md](DEPENDENCIES.md)。
 
+## 界面组件
+
+- [Miuix](https://github.com/compose-miuix-ui/miuix) 0.9.5-rc06
+  （[Apache License 2.0](https://github.com/compose-miuix-ui/miuix/blob/v0.9.5-rc06/LICENSE)）
+  提供玻璃导航、图标、偏好控件、滑动手势和弹簧动画。
+- 导航、背景采样和列表动效的组织方式参考 [HyperEars](https://github.com/silverpoetry/HyperEars)。
+
 ## 项目传承
 
 - [moonlight-stream/moonlight-android](https://github.com/moonlight-stream/moonlight-android)：

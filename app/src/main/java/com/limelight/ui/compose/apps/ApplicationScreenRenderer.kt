@@ -50,6 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.limelight.AppView
 import com.limelight.R
+import com.limelight.ui.compose.components.MiPage
+import com.limelight.ui.compose.theme.useMiuix
+import com.limelight.ui.compose.theme.MoonlightPageRoot
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.limelight.grid.AppGridAdapter
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
@@ -89,7 +98,7 @@ class ApplicationScreenRenderer(
             )
             view.setContent {
                 MoonlightThemeFromSettings {
-                    ApplicationScreen(state)
+                    MoonlightPageRoot { ApplicationScreen(state) }
                 }
             }
         }
@@ -124,6 +133,58 @@ class ApplicationScreenRenderer(
 
     @Composable
     private fun ApplicationScreen(state: State) {
+        val grid = rememberLazyGridState()
+        val content: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
+            when {
+                state.offline -> Column(
+                    modifier = modifier.padding(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(stringResource(R.string.error_pc_offline))
+                    TextButton(onClick = { listener?.onRefreshRequested() }) {
+                        Text(stringResource(R.string.host_check_again))
+                    }
+                }
+                state.loading -> Box(
+                    modifier = modifier.padding(padding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+                state.apps.isEmpty() -> Box(
+                    modifier = modifier.padding(padding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.applist_refresh_msg),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(156.dp), state = grid,
+                    modifier = modifier, contentPadding = padding,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = state.apps,
+                        key = { it.app.appId },
+                    ) { app ->
+                        Box(Modifier.animateItem()) { ApplicationCard(app, state.adapter) }
+                    }
+                }
+            }
+        }
+        if (useMiuix) {
+            MiPage(state.title, grid.canScrollBackward, { listener?.onBackRequested() }, actions = {
+                GlassIconButton(onClick = { listener?.onRefreshRequested() }) {
+                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 24.dp),
+                        stringResource(R.string.applist_refresh_msg))
+                }
+            }, content = content)
+            return
+        }
         MoonlightScreen(
             title = state.title,
             onBack = { listener?.onBackRequested() },
@@ -136,47 +197,7 @@ class ApplicationScreenRenderer(
                 }
             },
         ) { padding ->
-            when {
-                state.offline -> Column(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(stringResource(R.string.error_pc_offline))
-                    TextButton(onClick = { listener?.onRefreshRequested() }) {
-                        Text(stringResource(R.string.host_check_again))
-                    }
-                }
-                state.loading -> Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-                state.apps.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.applist_refresh_msg),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(164.dp),
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(
-                        items = state.apps,
-                        key = { it.app.appId },
-                    ) { app ->
-                        ApplicationCard(app, state.adapter)
-                    }
-                }
-            }
+            content(Modifier.fillMaxSize().padding(padding), PaddingValues(16.dp))
         }
     }
 

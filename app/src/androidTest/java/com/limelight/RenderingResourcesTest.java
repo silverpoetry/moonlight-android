@@ -38,10 +38,12 @@ public class RenderingResourcesTest {
         assertNotNull(adaptiveIcon.getForeground());
         assertNotNull(adaptiveIcon.getMonochrome());
 
-        Bitmap foreground = renderDrawable(
-                context.getDrawable(R.mipmap.ic_app_foreground),
-                108,
-                108);
+        assertLayerFitsSafeBounds(adaptiveIcon.getForeground());
+        assertLayerFitsSafeBounds(adaptiveIcon.getMonochrome());
+    }
+
+    private static void assertLayerFitsSafeBounds(Drawable layer) {
+        Bitmap foreground = renderDrawable(layer, 108, 108);
         try {
             AlphaBounds bounds = findAlphaBounds(foreground);
             assertTrue(bounds.left >= 20);

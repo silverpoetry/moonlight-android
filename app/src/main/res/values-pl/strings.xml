@@ -157,7 +157,6 @@
     <string name="conn_hardware_latency">Średnie opóźnienie dekodowania sprzętowego:</string>
     <string name="conn_starting">Uruchamianie</string>
     <string name="conn_error_title">Błąd połączenia</string>
-    <string name="lost_connection">Utrata połączenia z komputerem</string>
     <string name="summary_checkbox_enable_pip">Umożliwia wyświetlanie strumienia (ale nie sterowanie nim) podczas pracy wielozadaniowej</string>
     <string name="title_enable_perf_overlay">Wyświetlanie statystyk wydajności podczas przesyłania strumieniowego</string>
     <string name="audioconf_51surround">5.1 Surround Sound</string>

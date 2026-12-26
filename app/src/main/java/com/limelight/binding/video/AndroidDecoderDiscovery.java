@@ -4,8 +4,6 @@ import android.media.MediaCodecInfo;
 import android.os.Build;
 import android.util.Range;
 
-import androidx.annotation.RequiresApi;
-
 import com.limelight.LimeLog;
 import com.limelight.settings.stream.StreamDecoderSettings;
 
@@ -317,7 +315,6 @@ final class AndroidDecoderDiscovery {
         }
 
         @Override
-        @RequiresApi(Build.VERSION_CODES.Q)
         public List<DecoderPerformanceEvaluator.PerformancePoint>
                 getSupportedPerformancePoints() {
             List<MediaCodecInfo.VideoCapabilities.PerformancePoint>

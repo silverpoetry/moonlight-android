@@ -68,7 +68,6 @@
     <string name="ip_hint">主機電腦的 IP 位址</string>
     <string name="yes"> 確定 </string>
     <string name="no"> 取消 </string>
-    <string name="lost_connection">與電腦失去連線</string>
     <string name="title_details">詳細資料</string>
     <string name="help">說明</string>
     <string name="delete_pc_msg"> 你確定要刪除這台電腦？ </string>

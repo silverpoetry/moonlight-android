@@ -7,7 +7,6 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
-import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -351,26 +350,15 @@ public final class InputDiagnosticsController
         if (device == null) {
             return null;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return device.getVibratorManager().getDefaultVibrator();
-        }
-        return getInputDeviceVibratorBeforeS(device);
-    }
-
-    @SuppressWarnings("deprecation")
-    private static Vibrator getInputDeviceVibratorBeforeS(
-            InputDevice device) {
-        return device.getVibrator();
+        return device.getVibratorManager().getDefaultVibrator();
     }
 
     private static Vibrator resolveDeviceVibrator(Context context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager manager =
-                    (VibratorManager) context.getSystemService(
-                            Context.VIBRATOR_MANAGER_SERVICE);
-            if (manager != null) {
-                return manager.getDefaultVibrator();
-            }
+        VibratorManager manager =
+                (VibratorManager) context.getSystemService(
+                        Context.VIBRATOR_MANAGER_SERVICE);
+        if (manager != null) {
+            return manager.getDefaultVibrator();
         }
         Vibrator vibrator = ContextCompat.getSystemService(
                 context,
@@ -387,15 +375,11 @@ public final class InputDiagnosticsController
             if (!vibrator.hasVibrator()) {
                 return false;
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(
-                        TEST_VIBRATION_DURATION_MS,
-                        vibrator.hasAmplitudeControl()
-                                ? TEST_VIBRATION_AMPLITUDE
-                                : VibrationEffect.DEFAULT_AMPLITUDE));
-            } else {
-                vibrateBeforeOreo(vibrator);
-            }
+            vibrator.vibrate(VibrationEffect.createOneShot(
+                    TEST_VIBRATION_DURATION_MS,
+                    vibrator.hasAmplitudeControl()
+                            ? TEST_VIBRATION_AMPLITUDE
+                            : VibrationEffect.DEFAULT_AMPLITUDE));
             return true;
         } catch (RuntimeException e) {
             LimeLog.warning(
@@ -403,11 +387,6 @@ public final class InputDiagnosticsController
                             e.getMessage());
             return false;
         }
-    }
-
-    @SuppressWarnings("deprecation")
-    private static void vibrateBeforeOreo(Vibrator vibrator) {
-        vibrator.vibrate(TEST_VIBRATION_DURATION_MS);
     }
 
     private void appendDevice(

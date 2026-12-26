@@ -1,6 +1,5 @@
 package com.limelight;
 
-
 import com.limelight.binding.input.AndroidInputDeviceRegistration;
 import com.limelight.binding.input.AndroidKeyboardInputHost;
 import com.limelight.binding.input.ControllerHandler;
@@ -133,7 +132,6 @@ import com.limelight.utils.UiHelper;
 import android.annotation.SuppressLint;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.RequiresApi;
 import android.app.AlertDialog;
 import android.app.Service;
 import android.content.ClipData;
@@ -147,7 +145,6 @@ import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -162,7 +159,6 @@ import android.view.View.OnGenericMotionListener;
 import android.view.View.OnTouchListener;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
@@ -175,7 +171,6 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.List;
-
 
 public abstract class Game extends BaseActivity implements OnGenericMotionListener,
         OnTouchListener, EvdevListener,
@@ -501,28 +496,26 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                         streamDecoderSettings.getWidth(),
                         streamDecoderSettings.getHeight());
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Request unbuffered input event dispatching for all input classes we handle here.
-            // Without this, input events are buffered to be delivered in lock-step with VBlank,
-            // artificially increasing input latency while streaming.
-            streamView.requestUnbufferedDispatch(
-                    InputDevice.SOURCE_CLASS_BUTTON | // Keyboards
-                    InputDevice.SOURCE_CLASS_JOYSTICK | // Gamepads
-                    InputDevice.SOURCE_CLASS_POINTER | // Touchscreens and mice (w/o pointer capture)
-                    InputDevice.SOURCE_CLASS_POSITION | // Touchpads
-                    InputDevice.SOURCE_CLASS_TRACKBALL // Mice (pointer capture)
-            );
-            backgroundTouchView.requestUnbufferedDispatch(
-                    InputDevice.SOURCE_CLASS_BUTTON | // Keyboards
-                    InputDevice.SOURCE_CLASS_JOYSTICK | // Gamepads
-                    InputDevice.SOURCE_CLASS_POINTER | // Touchscreens and mice (w/o pointer capture)
-                    InputDevice.SOURCE_CLASS_POSITION | // Touchpads
-                    InputDevice.SOURCE_CLASS_TRACKBALL // Mice (pointer capture)
-            );
-            videoBlankingOverlay.requestUnbufferedDispatch(
-                    InputDevice.SOURCE_CLASS_POINTER |
-                    InputDevice.SOURCE_CLASS_POSITION);
-        }
+        // Request unbuffered input event dispatching for all input classes we handle here.
+        // Without this, input events are buffered to be delivered in lock-step with VBlank,
+        // artificially increasing input latency while streaming.
+        streamView.requestUnbufferedDispatch(
+                InputDevice.SOURCE_CLASS_BUTTON | // Keyboards
+                InputDevice.SOURCE_CLASS_JOYSTICK | // Gamepads
+                InputDevice.SOURCE_CLASS_POINTER | // Touchscreens and mice (w/o pointer capture)
+                InputDevice.SOURCE_CLASS_POSITION | // Touchpads
+                InputDevice.SOURCE_CLASS_TRACKBALL // Mice (pointer capture)
+        );
+        backgroundTouchView.requestUnbufferedDispatch(
+                InputDevice.SOURCE_CLASS_BUTTON | // Keyboards
+                InputDevice.SOURCE_CLASS_JOYSTICK | // Gamepads
+                InputDevice.SOURCE_CLASS_POINTER | // Touchscreens and mice (w/o pointer capture)
+                InputDevice.SOURCE_CLASS_POSITION | // Touchpads
+                InputDevice.SOURCE_CLASS_TRACKBALL // Mice (pointer capture)
+        );
+        videoBlankingOverlay.requestUnbufferedDispatch(
+                InputDevice.SOURCE_CLASS_POINTER |
+                InputDevice.SOURCE_CLASS_POSITION);
 
         notificationOverlayView = findViewById(R.id.notificationOverlay);
 
@@ -539,10 +532,8 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                         this,
                         this);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            streamView.setOnCapturedPointerListener(
-                    this::handleMotionEvent);
-        }
+        streamView.setOnCapturedPointerListener(
+                this::handleMotionEvent);
 
         // Warn the user if they're on a metered connection
         ConnectivityManager connMgr = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -1057,7 +1048,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
-
         // The connection phase intentionally keeps the launcher's
         // orientation so its backdrop and progress UI remain upright.
         if (isSessionConnected()) {
@@ -1066,8 +1056,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
         showInitialVirtualControlsIfReady();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                overlayVisibilityController != null) {
+        if (overlayVisibilityController != null) {
             overlayVisibilityController
                     .onPictureInPictureModeChanged(
                             isInPictureInPictureMode());
@@ -1075,20 +1064,8 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     }
 
     @Override
-    public void onUserLeaveHint() {
-        super.onUserLeaveHint();
-        if (pictureInPictureController != null) {
-            pictureInPictureController.onUserLeaveHint();
-        }
-    }
-
-    @Override
-    @RequiresApi(api = Build.VERSION_CODES.R)
     public boolean onPictureInPictureRequested() {
-        if (pictureInPictureController != null) {
-            return pictureInPictureController
-                    .onPictureInPictureRequested();
-        }
+        // The stream controller sets auto-enter on the platform PiP parameters.
         return true;
     }
 
@@ -2281,7 +2258,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                 ? VirtualControlEditMode.NONE
                 : virtualControlsController.getVirtualKeysMode();
     }
-
 
     private ManualOrientation manualOrientation = ManualOrientation.NONE;
 

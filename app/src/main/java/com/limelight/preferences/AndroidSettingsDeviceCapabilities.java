@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
-import android.os.Build;
 import android.os.Vibrator;
 
 import androidx.core.content.ContextCompat;
@@ -36,8 +35,7 @@ final class AndroidSettingsDeviceCapabilities {
                 .touchscreenAvailable(packageManager.hasSystemFeature(
                         PackageManager.FEATURE_TOUCHSCREEN))
                 .absoluteMouseModeAvailable(
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                !packageManager.hasSystemFeature(
+                        !packageManager.hasSystemFeature(
                                         FEATURE_NVIDIA_SHIELD))
                 .barometerAvailable(
                         sensorManager != null &&
@@ -45,7 +43,7 @@ final class AndroidSettingsDeviceCapabilities {
                                         Sensor.TYPE_PRESSURE,
                                         false) != null)
                 .controllerMotionSensorsAvailable(
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                        true)
                 .deviceMotionSensorsAvailable(
                         packageManager.hasSystemFeature(
                                 PackageManager
@@ -56,8 +54,7 @@ final class AndroidSettingsDeviceCapabilities {
                 .usbHostAvailable(packageManager.hasSystemFeature(
                         PackageManager.FEATURE_USB_HOST))
                 .pictureInPictureAvailable(
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                packageManager.hasSystemFeature(
+                        packageManager.hasSystemFeature(
                                         PackageManager
                                                 .FEATURE_PICTURE_IN_PICTURE) &&
                                 !packageManager.hasSystemFeature(
@@ -65,8 +62,6 @@ final class AndroidSettingsDeviceCapabilities {
                 .vibratorAvailable(vibratorAvailable)
                 .vibrationAmplitudeControlAvailable(
                         vibratorAvailable &&
-                                Build.VERSION.SDK_INT >=
-                                        Build.VERSION_CODES.O &&
                                 vibrator.hasAmplitudeControl())
                 .xiaomiRefreshRateOverrideAvailable(
                         XiaomiRefreshRateOverrideController

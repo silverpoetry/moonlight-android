@@ -2,7 +2,6 @@ package com.limelight.ui.BaseFragmentDialog;
 
 import android.app.Dialog;
 import android.content.res.Configuration;
-import android.os.Build;
 import android.os.Bundle;
 import androidx.annotation.LayoutRes;
 import androidx.activity.ComponentDialog;
@@ -25,7 +24,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.limelight.R;
-
 
 public abstract class BaseGameMenuFragmentDialog extends DialogFragment {
 
@@ -162,12 +160,10 @@ public abstract class BaseGameMenuFragmentDialog extends DialogFragment {
             }
             params.gravity = Gravity.BOTTOM;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            WindowManager.LayoutParams lp = window.getAttributes();
-            // 设置为 SHORT_EDGES，允许内容延伸进刘海
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            window.setAttributes(lp);
-        }
+        WindowManager.LayoutParams lp = window.getAttributes();
+        // 设置为 SHORT_EDGES，允许内容延伸进刘海
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        window.setAttributes(lp);
         window.setAttributes(params);
 
     }

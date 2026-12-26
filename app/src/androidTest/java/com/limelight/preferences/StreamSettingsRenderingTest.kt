@@ -29,7 +29,7 @@ class StreamSettingsRenderingTest {
     val composeRule = createAndroidComposeRule<StreamSettings>()
 
     @Test
-    fun settingsActivityRendersMaterialContent() {
+    fun settingsActivityRendersThemedContent() {
         composeRule.onNodeWithTag(SettingsScreenRenderer.FEATURED_TEST_TAG)
             .assertExists()
         composeRule.onNodeWithText(

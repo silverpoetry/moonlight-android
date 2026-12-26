@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.limelight.ui.compose.theme.useMiuix
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,11 +52,14 @@ fun MoonlightScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = if (collapsible) {
+        modifier = Modifier.padding(bottom = LocalBarInset.current).then(if (collapsible) {
             Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
         } else {
             Modifier
-        },
+        }),
+        contentWindowInsets = if (LocalBarInset.current > 0.dp) {
+            androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        } else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MediumTopAppBar(
@@ -93,7 +97,7 @@ fun MoonlightDialogSurface(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (useMiuix) 12.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Card(
@@ -177,24 +181,26 @@ fun MoonlightStepSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
     steps: Int = 0,
+    enabled: Boolean = true,
     onEffectiveValueChanged: (Float) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    Slider(
-        value = value,
-        onValueChange = { candidate ->
-            val effective = onValueChange(candidate)
-            if (effective != value) {
-                haptics.performHapticFeedback(
-                    HapticFeedbackType.TextHandleMove,
-                )
-                onEffectiveValueChanged(effective)
-            }
-        },
-        modifier = modifier,
-        valueRange = valueRange,
-        steps = steps,
-    )
+    val miuix = useMiuix
+    val update: (Float) -> Unit = { candidate ->
+        val effective = onValueChange(candidate)
+        if (effective != value) {
+            if (!miuix) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onEffectiveValueChanged(effective)
+        }
+    }
+    if (miuix) {
+        top.yukonga.miuix.kmp.basic.Slider(
+            value = value, onValueChange = update, modifier = modifier,
+            valueRange = valueRange, steps = steps, enabled = enabled,
+        )
+    } else {
+        Slider(value = value, onValueChange = update, modifier = modifier, valueRange = valueRange, steps = steps, enabled = enabled)
+    }
 }
 
 /** Switch with one semantic haptic for each user-requested state change. */

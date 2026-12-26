@@ -36,7 +36,7 @@ import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.preferences.AddComputerManually;
-import com.limelight.preferences.StreamSettings;
+import com.limelight.preferences.SettingsCoordinator;
 import com.limelight.settings.android.AndroidAppPresentationSettingsLoader;
 import com.limelight.settings.app.AppPresentationSettings;
 import com.limelight.stream.launch.RecentStreamSession;
@@ -64,17 +64,12 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import com.limelight.utils.UiToast;
-
-import org.xmlpull.v1.XmlPullParserException;
-
-import com.limelight.input.diagnostics.InputDiagnosticsActivity;
 
 public class PcView extends BaseActivity {
     private PcGridAdapter pcGridAdapter;
@@ -107,6 +102,8 @@ public class PcView extends BaseActivity {
     private AndroidGlRendererProbe glRendererProbe;
     private HiddenAppRepository hiddenAppRepository;
     private SpinnerDialog hostOperationProgress;
+    private static final String SETTINGS_STATE = "moonlight.settings";
+    private SettingsCoordinator settings;
     private HostScreenRenderer hostScreenRenderer;
     private ActionMenuPresenter actionMenuPresenter;
     private AppPresentationSettings presentationSettings;
@@ -203,6 +200,7 @@ public class PcView extends BaseActivity {
         // handle initializing views with the config change accounted for.
         // This is not prone to races because both callbacks are invoked
         // in the main thread.
+        if (settings != null) settings.onConfigurationChanged();
         if (completeOnCreateCalled) {
             refreshHostScreen();
         }
@@ -213,19 +211,12 @@ public class PcView extends BaseActivity {
             hostScreenRenderer.destroy();
         }
         hostScreenRenderer = new HostScreenRenderer(
-                this,
+                this, settings,
                 new HostScreenRenderer.Listener() {
                     @Override
                     public void onRefreshRequested() {
                         ComputerManagerService.ComputerManagerBinder binder = managerBinder;
                         if (binder != null && inForeground) binder.refreshHosts();
-                    }
-
-                    @Override
-                    public void onSettingsRequested() {
-                        startActivity(new Intent(
-                                PcView.this,
-                                StreamSettings.class));
                     }
 
                     @Override
@@ -270,9 +261,7 @@ public class PcView extends BaseActivity {
                 });
         setContentView(hostScreenRenderer.createRootView());
         // Allow floating expanded PiP overlays while browsing PCs
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setShouldDockBigOverlays(false);
-        }
+        setShouldDockBigOverlays(false);
         applyPresentationSettings(false);
         updateNoPcFoundVisibility();
     }
@@ -280,6 +269,9 @@ public class PcView extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        settings = new SettingsCoordinator(this, savedInstanceState == null
+                ? null : savedInstanceState.getBundle(SETTINGS_STATE), true);
+        getWindow().setNavigationBarContrastEnforced(false);
 
         localNetworkPermissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(),
@@ -471,6 +463,14 @@ public class PcView extends BaseActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        Bundle state = new Bundle();
+        settings.save(state);
+        outState.putBundle(SETTINGS_STATE, state);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override
     public void onDestroy() {
         activityDestroyed = true;
         pendingLocalNetworkPermissionAction = null;
@@ -514,6 +514,7 @@ public class PcView extends BaseActivity {
         synchronized (managerBindingLock) {
             managerBinder = null;
         }
+        if (settings != null) settings.destroy();
         super.onDestroy();
     }
 
@@ -567,6 +568,7 @@ public class PcView extends BaseActivity {
             return;
         }
 
+        settings.onResume();
         if (streamLauncher != null) {
             streamLauncher.onOwnerResumed();
         }
@@ -619,6 +621,7 @@ public class PcView extends BaseActivity {
 
     @Override
     protected void onPause() {
+        settings.onPause();
         super.onPause();
 
         if (streamLauncher != null) {

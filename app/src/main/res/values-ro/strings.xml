@@ -59,7 +59,6 @@
     <string name="ip_hint">Adresa IP a PC-ului cu GFE</string>
     <string name="yes">Da</string>
     <string name="no">Nu</string>
-    <string name="lost_connection">S-a pierdut conexiunea catre PC</string>
     <string name="title_details">Detalii</string>
     <string name="help">Ajutor</string>
     <string name="delete_pc_msg">Sigur dorești să ștergi acest PC?</string>

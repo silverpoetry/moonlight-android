@@ -58,6 +58,11 @@ import com.limelight.computers.reachability.Ipv4SubnetMatcher
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
+import com.limelight.ui.compose.components.MiDialogButtons
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.limelight.ui.hosts.HostUiOperationController
 import com.limelight.utils.UiToast
 import java.net.Inet4Address
@@ -322,8 +327,8 @@ private fun AddComputerDialog(
         keyboardController?.show()
     }
     Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize().imePadding().padding(if (useMiuix) 12.dp else 24.dp),
+        contentAlignment = if (useMiuix && !isLandscape) Alignment.BottomCenter else Alignment.Center,
     ) {
         Card(
             modifier = Modifier
@@ -335,11 +340,11 @@ private fun AddComputerDialog(
             ),
         ) {
             Column(
-                modifier = Modifier.padding(28.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(if (useMiuix) 18.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.title_add_pc),
+                    text = stringResource(if (useMiuix) R.string.host_add else R.string.title_add_pc),
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 OutlinedTextField(
@@ -358,7 +363,10 @@ private fun AddComputerDialog(
                     ),
                     keyboardActions = KeyboardActions(onDone = { onConfirm() }),
                 )
-                Row(
+                if (useMiuix) {
+                    if (operationInProgress) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    MiDialogButtons(onDismiss, onConfirm, enabled = !operationInProgress, canCancel = !operationInProgress)
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
