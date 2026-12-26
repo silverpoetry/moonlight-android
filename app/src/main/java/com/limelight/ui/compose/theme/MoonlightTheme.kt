@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,9 +23,12 @@ import com.limelight.settings.android.AndroidAppPresentationSettingsLoader
 import com.limelight.settings.android.InterfaceStyleStore
 import com.limelight.settings.app.AppPresentationSettingKeys
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
 import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColors
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
 
@@ -103,6 +107,23 @@ internal val LocalInterfaceStore = staticCompositionLocalOf<InterfaceStyleStore?
 internal val useMiuix: Boolean
     @Composable get() = LocalInterfaceStore.current?.current?.miuix == true
 
+// GlassDefaults.Style is always the light preset, even when the app is forced dark.
+internal val miuixGlassStyle: GlassStyle
+    @Composable get() = GlassDefaults.style(isDark = MiuixTheme.colorScheme.background.luminance() < .5f)
+
+// Use the system typeface (MiSans on HyperOS) and preserve the user's font scaling.
+private fun miuixTextStyles() = defaultTextStyles().run {
+    copy(
+        title2 = title2.copy(fontWeight = FontWeight.SemiBold),
+        title3 = title3.copy(fontWeight = FontWeight.Medium),
+        title4 = title4.copy(fontWeight = FontWeight.Medium),
+        headline1 = headline1.copy(fontWeight = FontWeight.Medium),
+        headline2 = headline2.copy(fontWeight = FontWeight.Medium),
+        subtitle = subtitle.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+        button = button.copy(fontWeight = FontWeight.Medium),
+    )
+}
+
 /** Keep Material colors available for shared value editors and streaming overlays. */
 @Composable
 fun MoonlightTheme(
@@ -156,7 +177,7 @@ fun MoonlightThemeFromSettings(content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalInterfaceStore provides store) {
-        MiuixTheme(controller = controller) {
+        MiuixTheme(controller = controller, textStyles = remember { miuixTextStyles() }) {
             val colors = MiuixTheme.colorScheme
             MoonlightTheme(darkTheme = darkTheme, dynamicColor = !store.current.miuix) {
                 val palette = if (store.current.miuix) {

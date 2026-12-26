@@ -21,8 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -96,7 +99,7 @@ class AddComputerManually : BaseActivity() {
     private var serviceBound = false
     private var started = false
     private var destroyed = false
-    private var hostText by mutableStateOf("")
+    private val hostText = TextFieldState()
     private var operationInProgress by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
 
@@ -125,7 +128,6 @@ class AddComputerManually : BaseActivity() {
                     hostText = hostText,
                     operationInProgress = operationInProgress,
                     errorMessage = errorMessage,
-                    onHostTextChanged = { hostText = it },
                     onConfirm = ::submitHostAddition,
                     onDismiss = ::finish,
                     onDismissError = { errorMessage = null },
@@ -165,7 +167,7 @@ class AddComputerManually : BaseActivity() {
     }
 
     private fun submitHostAddition() {
-        val rawInput = hostText.trim()
+        val rawInput = hostText.text.toString().trim()
         if (rawInput.isEmpty()) {
             showToast(R.string.addpc_enter_ip, UiToast.LENGTH_LONG)
             return
@@ -232,7 +234,7 @@ class AddComputerManually : BaseActivity() {
 
     @Suppress("unused")
     private fun submitSrvResolution() {
-        val input = hostText.trim()
+        val input = hostText.text.toString().trim()
         if (input.isEmpty()) {
             showToast(R.string.addpc_enter_ip, UiToast.LENGTH_LONG)
             return
@@ -269,7 +271,7 @@ class AddComputerManually : BaseActivity() {
                 R.string.addpc_srv_not_found,
                 UiToast.LENGTH_SHORT,
             )
-            else -> hostText = resolved.result
+            else -> hostText.setTextAndPlaceCursorAtEnd(resolved.result)
         }
     }
 
@@ -318,17 +320,39 @@ class AddComputerManually : BaseActivity() {
     }
 }
 
+// Request direct ASCII input for addresses. Some Pinyin IMEs otherwise handle
+// punctuation separately from digits and reorder fast hardware key events.
+private val addressKeyboard = KeyboardOptions(
+    keyboardType = KeyboardType.Ascii,
+    autoCorrectEnabled = false,
+    imeAction = ImeAction.Done,
+)
+
+// Pasted addresses and some keyboards may still use full-width separators.
+// Only normalize the endpoint delimiters, leaving host validation to the parser.
+private val addressSeparators = InputTransformation {
+    val input = asCharSequence()
+    for (index in input.indices.reversed()) {
+        when (input[index]) {
+            '。', '．' -> replace(index, index + 1, ".")
+            '：' -> replace(index, index + 1, ":")
+        }
+    }
+}
+
 @Composable
 private fun AddComputerDialog(
-    hostText: String,
+    hostText: TextFieldState,
     operationInProgress: Boolean,
     errorMessage: String?,
-    onHostTextChanged: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onDismissError: () -> Unit,
 ) {
     if (useMiuix) {
+        LaunchedEffect(hostText.text) {
+            if (errorMessage != null) onDismissError()
+        }
         val focus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
         var shown by remember { mutableStateOf(true) }
@@ -350,15 +374,13 @@ private fun AddComputerDialog(
                     MiText(stringResource(R.string.host_add_help), style = MiuixTheme.textStyles.body2,
                         textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceSecondary)
                     GlassTextField(
-                        value = hostText, onValueChange = {
-                            if (errorMessage != null) onDismissError()
-                            onHostTextChanged(it)
-                        },
+                        state = hostText,
+                        inputTransformation = addressSeparators,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         enabled = !operationInProgress, label = stringResource(R.string.add_host_address),
-                        singleLine = true, useLabelAsPlaceholder = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { if (!operationInProgress) onConfirm() }),
+                        lineLimits = TextFieldLineLimits.SingleLine, useLabelAsPlaceholder = true,
+                        keyboardOptions = addressKeyboard,
+                        onKeyboardAction = { if (!operationInProgress) onConfirm() },
                         trailingIcon = if (operationInProgress) { {
                             InfiniteProgressIndicator(Modifier.padding(end = 16.dp), size = 22.dp)
                         } } else null,
@@ -368,7 +390,7 @@ private fun AddComputerDialog(
                         style = MiuixTheme.textStyles.body2,
                         color = if (errorMessage != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     MiDialogButtons({ shown = false }, onConfirm,
-                        enabled = !operationInProgress && hostText.isNotBlank(), canCancel = !operationInProgress)
+                        enabled = !operationInProgress && hostText.text.isNotBlank(), canCancel = !operationInProgress)
                 }
             }
         }
@@ -404,20 +426,17 @@ private fun AddComputerDialog(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 OutlinedTextField(
-                    value = hostText,
-                    onValueChange = onHostTextChanged,
+                    state = hostText,
+                    inputTransformation = addressSeparators,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     enabled = !operationInProgress,
                     label = { Text(stringResource(R.string.ip_hint)) },
                     placeholder = {
                         Text(stringResource(R.string.addpc_address_placeholder))
                     },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onConfirm() }),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = addressKeyboard,
+                    onKeyboardAction = { if (!operationInProgress) onConfirm() },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

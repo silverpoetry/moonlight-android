@@ -948,9 +948,13 @@
     <string name="navigation_blur_summary">Blur content behind headers, navigation and menus</string>
     <string name="nav_appearance">Appearance</string>
     <string name="nav_about">About</string>
-    <string name="host_no_route">No address available</string>
+    <string name="hosts_other">Other computers</string>
     <string name="hosts_last_used">Last used</string>
     <string name="host_pair_short">Pair</string>
+    <string name="host_initialization_failed">Couldn’t load your computers. Try again to reconnect to the local service.</string>
+    <string name="host_retry">Retry</string>
+    <string name="host_resume_short">Resume</string>
+    <string name="host_app_running">%1$s · Running</string>
     <string name="host_unpaired">Not paired</string>
     <string name="host_running">App running</string>
     <string name="app_hidden_label">Hidden</string>

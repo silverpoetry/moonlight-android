@@ -34,6 +34,9 @@
 -keep class org.bouncycastle.jcajce.provider.asymmetric.* {*;}
 -keep class org.bouncycastle.jcajce.provider.asymmetric.util.* {*;}
 -keep class org.bouncycastle.jcajce.provider.asymmetric.rsa.* {*;}
+# BC resolves its X.509 factory by the registered class name when creating
+# the first client identity. Upgrades with an existing certificate skip this.
+-keep class org.bouncycastle.jcajce.provider.asymmetric.x509.CertificateFactory { public <init>(); }
 -keep class org.bouncycastle.jcajce.provider.digest.** {*;}
 -keep class org.bouncycastle.jcajce.provider.symmetric.** {*;}
 -keep class org.bouncycastle.jcajce.spec.* {*;}

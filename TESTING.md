@@ -21,6 +21,11 @@
 依赖与原生依赖校验、资源收缩、R8 处理以及四个原生 ABI 的 Release 构建。门禁不跳过
 Lint，也不把 Debug 产物当作 Release 证据。
 
+`verifyNonRootReleaseIdentityProvider` 读取实际 R8 映射，检查 Bouncy Castle 通过名称加载的
+X.509 证书工厂是否保留。使用已有证书的设备覆盖安装时会跳过首次签发流程。发布前还应在
+独立测试设备的新用户环境中安装同一份 Release APK，首次启动后手动添加测试主机，确认
+无需重启即可看到在线状态。重新打开应用后应能继续刷新该主机。保留日常设备的配对数据。
+
 完整本地矩阵：
 
 ```powershell

@@ -11,6 +11,7 @@ import com.limelight.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -18,7 +19,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** The domain catalogs use drawable ids. Resolve them at the renderer boundary only. */
 internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Symbol) {
     when (id) {
-        R.drawable.ic_m3_display, R.drawable.ic_host_computer -> Computer
+        R.drawable.ic_m3_display -> Tv
+        R.drawable.ic_host_computer -> Computer
         R.drawable.ic_m3_mouse -> Mouse
         R.drawable.ic_m3_keyboard, R.drawable.ic_m3_keyboard_alt -> Keyboard
         R.drawable.ic_m3_touch -> XiaomiOneFingerLink
@@ -34,7 +36,7 @@ internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Sy
         R.drawable.ic_m3_content_copy -> Copy
         R.drawable.ic_m3_content_paste -> Paste
         R.drawable.ic_m3_palette -> Theme
-        R.drawable.ic_m3_backup -> ComputerBackupRestore
+        R.drawable.ic_m3_backup -> BackupData
         R.drawable.ic_m3_brightness -> DisplayBrightness
         R.drawable.ic_m3_security -> PrivacySecurity
         R.drawable.ic_m3_download -> Download
@@ -66,13 +68,36 @@ internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Sy
         R.drawable.ic_github -> Link
         R.drawable.ic_app_about -> Book
         R.drawable.ic_lock_screen -> Document
+        R.drawable.ic_m3_remove_circle -> Remove1
         else -> Info
     }
 }
 
+/** Top-level settings use category symbols. Keep the action glyphs in the detail pages. */
+@Composable
+internal fun MiCategoryIcon(@DrawableRes id: Int) {
+    val symbol = with(MiuixIcons.Symbol) {
+        when (id) {
+            R.drawable.ic_m3_display -> Video
+            R.drawable.ic_m3_volume_up -> SoundVibration
+            R.drawable.ic_m3_mouse -> KeyboardMouseSharing
+            R.drawable.ic_m3_download -> File
+            R.drawable.ic_m3_cast -> ScreenMirroring
+            R.drawable.ic_m3_palette -> SystemPersonalization
+            else -> miSymbol(id)
+        }
+    }
+    Icon(
+        painter = rememberSymbolPainter(symbol, weight = SymbolWeights.Medium),
+        contentDescription = null,
+        modifier = Modifier.padding(end = 4.dp).size(24.dp),
+        tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+    )
+}
+
 @Composable
 internal fun MiGlyph(@DrawableRes id: Int, modifier: Modifier = Modifier,
-                     size: Dp = 22.dp, tint: Color = MiuixTheme.colorScheme.onSurface,
+                     size: Dp = 24.dp, tint: Color = MiuixTheme.colorScheme.onSurface,
                      description: String? = null) {
-    Icon(rememberSymbolPainter(miSymbol(id), defaultSize = size), description, modifier.size(size), tint)
+    Icon(rememberSymbolPainter(miSymbol(id)), description, modifier.size(size), tint)
 }

@@ -5,7 +5,9 @@ import android.app.Instrumentation.ActivityMonitor
 import android.util.TypedValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -16,15 +18,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.limelight.R
 import com.limelight.settings.stream.StreamResolutionSettingKeys
 import com.limelight.settings.transfer.TransferSettingKeys
 import com.limelight.ui.compose.components.ActionMenuPresenter
 import com.limelight.ui.compose.components.PageOverlays
+import com.limelight.ui.compose.settings.SettingsValueEditors
+import com.limelight.ui.gamemenu.GameKeyboardUpdateFragment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -158,6 +164,55 @@ class StreamSettingsRenderingTest {
         }
         composeRule.onNodeWithTag(tag).assertIsDisplayed()
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun resolutionEditorFiltersDigitsAndMovesToHeight() {
+        val tag = SettingsScreenRenderer.ROW_TEST_TAG_PREFIX + StreamResolutionSettingKeys.RESOLUTION.name
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.onNodeWithTag("resolution.custom").performClick()
+        val width = composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("resolution.width")))
+        val height = composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("resolution.height")))
+        width.performTextInput("2560")
+        width.performTextInput("x")
+        width.performTextInput("00")
+        width.assertTextEquals("2560")
+        width.performImeAction()
+        height.assertIsFocused()
+        height.performTextInput("1440")
+        height.assertTextEquals("1440")
+        width.assertTextEquals("2560")
+    }
+
+    @Test
+    fun textEditorSubmitsLatestValidValueAndRejectsOversizeEdits() {
+        var saved = ""
+        composeRule.runOnUiThread {
+            SettingsValueEditors(composeRule.activity).showText("Rate", null, "60", true, 5) {
+                saved = it
+                null
+            }
+        }
+        val field = composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("settings.editor")))
+        field.performTextReplacement("119.9")
+        field.performTextInput("9")
+        field.assertTextEquals("119.9")
+        field.performImeAction()
+        composeRule.runOnIdle { assertEquals("119.9", saved) }
+    }
+
+    @Test
+    fun shortcutNameEnforcesLimitAndCanBeCleared() {
+        val dialog = GameKeyboardUpdateFragment()
+        composeRule.runOnUiThread { dialog.showNow(composeRule.activity.supportFragmentManager, "shortcut") }
+        val field = composeRule.onNodeWithTag("shortcut.name")
+        val name = "abcdefghijklmnopqrstuvwx"
+        field.performTextInput(name)
+        field.performTextInput("y")
+        assertEquals(name, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.keyboard_clear)).performClick()
+        field.performTextInput("新快捷键")
+        assertEquals("新快捷键", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     @Test

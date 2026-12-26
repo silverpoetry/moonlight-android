@@ -1,15 +1,25 @@
 package com.limelight
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.viewinterop.AndroidView
 import com.limelight.computers.model.*
+import com.limelight.computers.model.HostConnectionState.PairingStatus
+import com.limelight.computers.model.HostConnectionState.Reachability
 import com.limelight.nvstream.http.NvApp
 import com.limelight.preferences.InterfaceOptions
 import com.limelight.settings.android.InterfaceStyle
 import com.limelight.settings.android.InterfaceStyleStore
+import com.limelight.stream.launch.RecentStreamSession
 import com.limelight.ui.compose.apps.ApplicationScreenRenderer
 import com.limelight.ui.compose.components.HomeNavigation
 import com.limelight.ui.compose.hosts.HostScreenRenderer
@@ -71,6 +81,7 @@ class HomeNavigationTest {
                 HostConnectionState.PairingStatus.PAIRED, address, 47984, 7), null, false,
         )
         val events = mutableListOf<String>()
+        val failed = androidx.compose.runtime.mutableStateOf(true)
         val listener = object : HostScreenRenderer.Listener {
             override fun onRefreshRequested() { events += "refresh" }
             override fun onAddComputerRequested() { events += "add" }
@@ -81,19 +92,30 @@ class HomeNavigationTest {
         rule.setContent {
             MoonlightThemeFromSettings {
                 MoonlightPageRoot {
-                    MiuixHosts("Moonlight", listOf(host), false, emptySet(), listener,
-                        { _, _ -> R.string.applist_menu_resume }, { R.string.pcview_menu_header_online })
+                    MiuixHosts("Moonlight", listOf(host), false,
+                        mapOf("host-test" to RecentStreamSession("Previous", 8, false)),
+                        listener, { R.string.pcview_menu_header_online }, initializationFailed = failed.value)
                 }
             }
         }
         fun tap(id: Int) = rule.onNodeWithContentDescription(rule.activity.getString(id)).performClick()
+        rule.onNodeWithTag("host.row.host-test").assertDoesNotExist()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_initialization_failed)).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_retry)).performClick()
+        rule.runOnIdle {
+            assertEquals(listOf("refresh"), events)
+            events.clear()
+            failed.value = false
+        }
         tap(R.string.host_refresh)
         tap(R.string.host_add)
-        rule.onNodeWithText("192.0.2.1").assertIsDisplayed()
-        rule.onNodeWithText(rule.activity.getString(R.string.applist_menu_resume).trim()).performClick()
-        rule.onNodeWithText(rule.activity.getString(R.string.host_action_apps).trim()).performClick()
+        rule.onNodeWithText("192.0.2.1").assertDoesNotExist()
+        rule.onNodeWithText("Previous", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("host.row.host-test").performClick()
+        tap(R.string.host_action_apps)
         tap(R.string.host_options)
-        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test", "apps host-test", "menu host-test"), events) }
+        rule.onNodeWithTag("host.row.host-test").performTouchInput { longClick(centerLeft) }
+        rule.runOnIdle { assertEquals(listOf("refresh", "add", "stream host-test", "apps host-test", "menu host-test", "menu host-test"), events) }
     }
 
     @Test
@@ -112,8 +134,8 @@ class HomeNavigationTest {
         rule.setContent {
             MoonlightThemeFromSettings {
                 MoonlightPageRoot {
-                    MiuixHosts("Moonlight", devices, false, setOf("home"), null,
-                        { _, _ -> R.string.applist_menu_resume }, { R.string.pcview_menu_header_online }, last.value)
+                    MiuixHosts("Moonlight", devices, false, mapOf("home" to RecentStreamSession("Desktop", 1, false)),
+                        null, { R.string.pcview_menu_header_online }, last.value)
                 }
             }
         }
@@ -121,10 +143,66 @@ class HomeNavigationTest {
         rule.onNodeWithTag("host.row.home").assertExists()
         rule.runOnIdle { last.value = "home" }
         rule.onNodeWithTag("host.featured.home").assertIsDisplayed()
+        rule.onNodeWithText("Desktop", substring = true).assertIsDisplayed()
         rule.onNodeWithTag("host.row.home").assertDoesNotExist()
         rule.onNodeWithTag("host.row.office").assertExists()
         rule.runOnIdle { last.value = "office" }
         rule.onNodeWithTag("host.featured.office").assertDoesNotExist()
+    }
+
+    @Test
+    fun lastSessionAndOtherDevicesShowIndependentActions() {
+        fun host(key: String, name: String, online: Boolean = true, paired: Boolean = true, app: Int = 0): HostRuntimeSnapshot {
+            val id = HostId.of(key)
+            val address = HostEndpoint(HostEndpoint.Kind.MANUAL, "192.0.2.1", 47989)
+            return HostRuntimeSnapshot(
+                PersistedHost(HostRecord(HostIdentity(id, name, null), listOf(address), null), null),
+                HostConnectionState(id, if (online) Reachability.ONLINE else Reachability.OFFLINE,
+                    if (paired) PairingStatus.PAIRED else PairingStatus.NOT_PAIRED,
+                    address.takeIf { online }, 47984, app), null, false,
+            )
+        }
+        val devices = listOf(
+            host("home", "客厅电脑"), host("work", "工作站", app = 7),
+            host("laptop", "Notebook Pro", paired = false), host("mini", "Mini PC", online = false),
+        )
+        rule.setContent {
+            MoonlightThemeFromSettings {
+                MoonlightPageRoot {
+                    HomeNavigation({
+                        MiuixHosts("Moonlight", devices, false, mapOf("work" to RecentStreamSession("桌面", 7, false)),
+                            null, { if (it.reachability == Reachability.OFFLINE) R.string.pcview_menu_header_offline
+                                else R.string.pcview_menu_header_online }, "work")
+                    }, {}, {})
+                }
+            }
+        }
+        rule.onNodeWithTag("host.featured.work").assertIsDisplayed()
+        rule.onNodeWithText("桌面", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("host.row.work").assertDoesNotExist()
+        rule.onNodeWithTag("host.row.home").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.host_unpaired)).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.pcview_menu_header_offline)).assertExists()
+        rule.onAllNodesWithContentDescription(rule.activity.getString(R.string.host_action_apps).trim()).assertCountEquals(2)
+        val retry = hasContentDescription(rule.activity.getString(R.string.host_check_again))
+        rule.onNode(retry and hasAnyAncestor(hasTestTag("host.row.mini"))).assertExists()
+    }
+
+    @Test
+    fun floatingNavigationLeavesContentOutsideTheCapsuleUntinted() {
+        val background = Color(0xFF6453DD)
+        rule.setContent {
+            MoonlightThemeFromSettings {
+                MoonlightPageRoot {
+                    HomeNavigation({ Box(Modifier.fillMaxSize().background(background)) }, {}, {})
+                }
+            }
+        }
+        val bar = rule.onNodeWithTag("home.glass").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        val y = bar.center.y.toInt()
+        assertEquals(background.toArgb(), pixels[4, y].toArgb())
+        assertEquals(background.toArgb(), pixels[pixels.width - 5, y].toArgb())
     }
 
     @Test

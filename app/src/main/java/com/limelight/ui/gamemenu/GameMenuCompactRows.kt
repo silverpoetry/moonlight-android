@@ -26,17 +26,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /** Shared compact information hierarchy for in-stream secondary pages. */
 @Composable
@@ -194,6 +195,8 @@ internal fun GameMenuSliderRow(
     if (useMiuix) {
         SliderPreference(
             value = value.toFloat(), valueRange = minimum.toFloat()..maximum.toFloat(),
+            steps = (maximum - minimum - 1).coerceAtLeast(0),
+            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
             title = label, valueText = "$value$suffix", insideMargin = PaddingValues(vertical = 10.dp),
             onValueChange = { raw ->
                 val next = raw.roundToInt().coerceIn(minimum, maximum)
@@ -238,7 +241,7 @@ internal fun GameMenuSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     if (useMiuix) {
-        SwitchPreference(title = label, checked = checked, onCheckedChange = onCheckedChange,
+        MiSwitchRow(title = label, checked = checked, onCheckedChange = onCheckedChange,
             insideMargin = PaddingValues(vertical = 10.dp))
         return
     }

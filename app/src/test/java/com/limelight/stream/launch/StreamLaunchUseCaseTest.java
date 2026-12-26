@@ -10,6 +10,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class StreamLaunchUseCaseTest {
     @Test
+    public void hostResumeKeepsOnlyMatchingAppMetadata() {
+        RecentStreamSession desktop = new RecentStreamSession("Desktop", 7, true);
+        assertSame(desktop, RecentStreamSession.resolveForLaunch(7, desktop));
+        assertSame(desktop, RecentStreamSession.resolveForLaunch(0, desktop));
+        assertNull(RecentStreamSession.resolveForLaunch(0, null));
+        RecentStreamSession unknown = new RecentStreamSession("app", 8, false);
+        assertEquals(unknown, RecentStreamSession.resolveForLaunch(8, desktop));
+        assertEquals(unknown, RecentStreamSession.resolveForLaunch(8, null));
+    }
+
+    @Test
     public void successfulGatewayLaunchIsPersistedAfterGatewayReturns() {
         FakeRecentSessions recent = new FakeRecentSessions();
         StreamLaunchUseCase useCase = new StreamLaunchUseCase(recent);

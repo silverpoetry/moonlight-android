@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +83,8 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
 
     @Composable
     override fun DialogContent() {
-        var name by remember { mutableStateOf("") }
+        val name = rememberTextFieldState()
+        val nameLimit = remember { InputTransformation.maxLengthReject(24) }
         var chordLabel by remember { mutableStateOf(chordSelection.displayName) }
         var selectedTab by remember { mutableIntStateOf(0) }
         val haptics = LocalHapticFeedback.current
@@ -99,11 +106,11 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                 TextButton(onClick = {
                     chordSelection.clear()
                     chordLabel = ""
-                    name = ""
+                    name.clearText()
                 }) {
                     Text(getString(R.string.keyboard_clear))
                 }
-                TextButton(onClick = { saveChord(name) }) {
+                TextButton(onClick = { saveChord(name.text.toString()) }) {
                     Text(getString(R.string.keyboard_save))
                 }
             },
@@ -115,14 +122,14 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (useMiuix) GlassTextField(
-                    value = name, onValueChange = { if (it.length <= 24) name = it },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    state = name, inputTransformation = nameLimit,
+                    modifier = Modifier.fillMaxWidth().testTag("shortcut.name"), lineLimits = TextFieldLineLimits.SingleLine,
                     label = getString(R.string.keyboard_key_name),
                 ) else OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 24) name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    state = name,
+                    inputTransformation = nameLimit,
+                    modifier = Modifier.fillMaxWidth().testTag("shortcut.name"),
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(getString(R.string.keyboard_key_name)) },
                 )
                 Surface(

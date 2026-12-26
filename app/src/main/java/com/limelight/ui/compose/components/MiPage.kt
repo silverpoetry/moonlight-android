@@ -3,9 +3,6 @@ package com.limelight.ui.compose.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -15,6 +12,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
+import com.limelight.ui.compose.theme.miuixGlassStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -24,8 +22,8 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 internal fun windowSizeDp(): DpSize = with(LocalDensity.current) {
@@ -51,13 +49,6 @@ internal fun MiPage(
     val blur = LocalInterfaceStore.current?.current?.blur == true
     val compact = fixedTitle || windowSizeDp().height < 480.dp
     val layer = rememberPageBackdrop(blur && LocalPageActive.current)
-    val surface = MiuixTheme.colorScheme.surface
-    // Keep glyphs behind the title out of focus and out of the text contrast range.
-    // The mask sits above the sampled texture, below the title and its touch targets.
-    val mask = remember(surface) {
-        Brush.verticalGradient(0f to surface, .48f to surface, .76f to surface.copy(alpha = .94f),
-            .9f to surface.copy(alpha = .77f), 1f to Color.Transparent)
-    }
     val sides = if (bottom > 0.dp) WindowInsetsSides.Horizontal
         else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
     Scaffold(
@@ -69,12 +60,9 @@ internal fun MiPage(
                 isContentScrolled = scrolled,
                 scrollBehavior = scroll,
                 backdrop = layer,
+                style = miuixGlassStyle,
                 progressiveBlur = layer != null,
                 expandable = !compact,
-                contentModifier = Modifier.drawBehind {
-                    val progress = if (compact) (if (scrolled) 1f else 0f) else scroll.state.collapsedFraction
-                    if (progress > 0f) drawRect(mask, alpha = progress.coerceIn(0f, 1f))
-                },
                 navigationIcon = {
                     if (onBack != null) {
                         GlassIconButton(onClick = onBack) {
@@ -94,7 +82,8 @@ internal fun MiPage(
                 Modifier.fillMaxSize()
                     .then(if (layer != null) Modifier.layerBackdrop(layer) else Modifier)
                     .overScrollVertical(onOffsetChanged = onStretch)
-                    .nestedScroll(scroll.nestedScrollConnection),
+                    .nestedScroll(scroll.nestedScrollConnection)
+                    .scrollEndHaptic(),
                 padding + PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = bottom + 16.dp),
             )
         }

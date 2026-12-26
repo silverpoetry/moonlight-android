@@ -13,10 +13,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.components.LocalBackdrop
+import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.theme.LocalInterfaceStore
+import com.limelight.ui.compose.theme.miuixGlassStyle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 
 @Composable
 internal fun InterfaceOptions() {
@@ -30,13 +32,14 @@ internal fun InterfaceOptions() {
             GlassDropdownPreference(
                 title = title, items = names, selectedIndex = 0, onSelectedIndexChange = choose,
                 backdrop = LocalBackdrop.current, modifier = Modifier.testTag("interface.style"),
+                visuals = GlassPopupDefaults.visuals(style = miuixGlassStyle),
             )
-            SwitchPreference(
+            MiSwitchRow(
                 title = stringResource(R.string.floating_navigation),
                 modifier = Modifier.testTag("interface.floating"),
                 checked = style.floating, onCheckedChange = { store.update(style.copy(floating = it)) },
             )
-            SwitchPreference(
+            MiSwitchRow(
                 title = stringResource(R.string.navigation_blur),
                 summary = stringResource(R.string.navigation_blur_summary),
                 modifier = Modifier.testTag("interface.blur"),

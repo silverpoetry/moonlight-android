@@ -402,9 +402,13 @@
     <string name="navigation_blur_summary">模糊标题栏、底栏和菜单下方的内容</string>
     <string name="nav_appearance">外观</string>
     <string name="nav_about">关于</string>
-    <string name="host_no_route">暂无可用地址</string>
+    <string name="hosts_other">其他主机</string>
     <string name="hosts_last_used">最近使用</string>
     <string name="host_pair_short">配对</string>
+    <string name="host_initialization_failed">本地服务初始化失败，暂时无法加载主机列表。</string>
+    <string name="host_retry">重试</string>
+    <string name="host_resume_short">继续</string>
+    <string name="host_app_running">%1$s · 运行中</string>
     <string name="host_unpaired">未配对</string>
     <string name="host_running">应用运行中</string>
     <string name="app_hidden_label">已隐藏</string>

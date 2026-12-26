@@ -47,6 +47,7 @@ import com.limelight.R
 import com.limelight.computers.model.HostConnectionState
 import com.limelight.computers.model.HostRuntimeSnapshot
 import com.limelight.preferences.SettingsCoordinator
+import com.limelight.stream.launch.RecentStreamSession
 import com.limelight.ui.compose.components.HomeNavigation
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightPageRoot
@@ -71,8 +72,9 @@ class HostScreenRenderer(
         val title: String,
         val hosts: List<HostRuntimeSnapshot>,
         val showEmptyState: Boolean,
-        val hostsWithRecentStreams: Set<String>,
+        val sessions: Map<String, RecentStreamSession>,
         val lastHostId: String? = null,
+        val initializationFailed: Boolean = false,
     )
 
     private var state: State by mutableStateOf(
@@ -80,7 +82,7 @@ class HostScreenRenderer(
             context.getString(R.string.app_label),
             emptyList(),
             false,
-            emptySet(),
+            emptyMap(),
         ),
     )
     private var composeView: ComposeView? = null
@@ -113,14 +115,16 @@ class HostScreenRenderer(
     fun updateHosts(
         hosts: List<HostRuntimeSnapshot>,
         showEmptyState: Boolean,
-        hostsWithRecentStreams: Set<String>,
+        sessions: Map<String, RecentStreamSession>,
         lastHostId: String?,
+        initializationFailed: Boolean,
     ) {
         state = state.copy(
             hosts = hosts.toList(),
             showEmptyState = showEmptyState,
-            hostsWithRecentStreams = hostsWithRecentStreams.toSet(),
+            sessions = sessions.toMap(),
             lastHostId = lastHostId,
+            initializationFailed = initializationFailed,
         )
     }
 
@@ -134,8 +138,8 @@ class HostScreenRenderer(
     private fun HostScreen(state: State) {
         if (useMiuix) {
             MiuixHosts(
-                state.title, state.hosts, state.showEmptyState, state.hostsWithRecentStreams,
-                listener, ::primaryActionText, ::statusText, state.lastHostId,
+                state.title, state.hosts, state.showEmptyState, state.sessions,
+                listener, ::statusText, state.lastHostId, state.initializationFailed,
             )
             return
         }
@@ -163,6 +167,18 @@ class HostScreenRenderer(
             },
         ) { padding ->
             when {
+                state.initializationFailed -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(stringResource(R.string.host_initialization_failed))
+                        OutlinedButton(onClick = { listener?.onRefreshRequested() }) {
+                            Text(stringResource(R.string.host_retry))
+                        }
+                    }
+                }
                 state.hosts.isNotEmpty() -> {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(300.dp),
@@ -178,7 +194,7 @@ class HostScreenRenderer(
                             HostCard(
                                 host = host,
                                 hasRecentStream = host.record.identity.id.value in
-                                        state.hostsWithRecentStreams,
+                                        state.sessions,
                             )
                         }
                     }

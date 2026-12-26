@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** Compose presentation shell for the in-stream command menu. */
 internal class GameMenuComposeRenderer(
@@ -178,6 +179,7 @@ internal class GameMenuComposeRenderer(
         val haptics = LocalHapticFeedback.current
         Column(
             modifier = modifier
+                .then(if (useMiuix) Modifier.scrollEndHaptic() else Modifier)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

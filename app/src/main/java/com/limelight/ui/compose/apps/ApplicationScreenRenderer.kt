@@ -407,7 +407,7 @@ class ApplicationScreenRenderer(
                     Artwork(app, adapter, compact = true) { artwork = it }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MiText(name, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium,
+                    MiText(name, style = MiuixTheme.textStyles.headline1,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (running || hidden) {
                         MiText(stringResource(if (running) R.string.applist_menu_status_running else R.string.app_hidden_label),
@@ -417,7 +417,7 @@ class ApplicationScreenRenderer(
                 if (running) MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Play, defaultSize = 20.dp),
                     null, tint = colors.primary)
                 MiIconButton(onClick = menu, modifier = Modifier.size(44.dp)) {
-                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp), stringResource(R.string.host_options))
+                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 24.dp), stringResource(R.string.host_options))
                 }
             }
         }

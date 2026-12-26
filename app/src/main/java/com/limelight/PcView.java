@@ -4,8 +4,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.video.AndroidDecoderCrashStore;
@@ -21,6 +21,7 @@ import com.limelight.computers.apps.HiddenAppRepository;
 import com.limelight.computers.apps.android.SharedPreferencesHiddenAppRepository;
 import com.limelight.computers.http.android.AndroidNvHttpClientFactory;
 import com.limelight.computers.model.HostConnectionState;
+import com.limelight.computers.model.HostEndpoint;
 import com.limelight.computers.model.HostId;
 import com.limelight.computers.model.HostRuntimeSnapshot;
 import com.limelight.computers.pairing.HostPairingUseCase;
@@ -81,6 +82,7 @@ public class PcView extends BaseActivity {
     private volatile boolean inForeground;
     private boolean completeOnCreateCalled;
     private boolean hostListReady, managerHasKnownHosts;
+    private boolean managerInitializationFailed;
     private boolean managerServiceBound;
     private volatile boolean activityDestroyed;
     private ActivityResultLauncher<String> localNetworkPermissionLauncher;
@@ -122,6 +124,7 @@ public class PcView extends BaseActivity {
             // the host area empty until the initial snapshots arrive, so
             // returning users never see a false "no hosts" state.
             managerHasKnownHosts = localBinder.getHostCount() > 0;
+            managerInitializationFailed = false;
             hostListReady = true;
             updateNoPcFoundVisibility();
 
@@ -140,6 +143,7 @@ public class PcView extends BaseActivity {
                 LimeLog.severe(
                         "Unable to initialize computer manager binding: " +
                                 status);
+                showManagerFailure();
             }
         }
 
@@ -165,9 +169,16 @@ public class PcView extends BaseActivity {
         }
 
         // Generate the client identity before discovery callbacks need it.
-        PlatformBinding.getCryptoProvider(this)
-                .getClientCertificate();
+        if (PlatformBinding.getCryptoProvider(this).getClientCertificate() == null) {
+            throw new IllegalStateException("Client identity unavailable");
+        }
         return cancellation.isCanceled() ? null : binder;
+    }
+
+    private void showManagerFailure() {
+        if (activityDestroyed || isFinishing()) return;
+        managerInitializationFailed = true;
+        refreshHostScreen();
     }
 
     private void onManagerBindingInitialized(
@@ -177,11 +188,14 @@ public class PcView extends BaseActivity {
             LimeLog.severe(
                     "Computer manager binding initialization failed: " +
                             result.getFailure().getClass().getSimpleName());
+            showManagerFailure();
             return;
         }
         ComputerManagerService.ComputerManagerBinder binder =
                 result.getValue();
-        if (binder == null || activityDestroyed) {
+        if (activityDestroyed) return;
+        if (binder == null) {
+            showManagerFailure();
             return;
         }
         synchronized (managerBindingLock) {
@@ -215,6 +229,11 @@ public class PcView extends BaseActivity {
                 new HostScreenRenderer.Listener() {
                     @Override
                     public void onRefreshRequested() {
+                        if (managerInitializationFailed) {
+                            // Rebind with a new lifecycle owner, including after bindService() failed.
+                            if (inForeground && !isFinishing()) recreate();
+                            return;
+                        }
                         ComputerManagerService.ComputerManagerBinder binder = managerBinder;
                         if (binder != null && inForeground) binder.refreshHosts();
                     }
@@ -357,6 +376,7 @@ public class PcView extends BaseActivity {
                 new Intent(PcView.this, ComputerManagerService.class),
                 serviceConnection,
                 Service.BIND_AUTO_CREATE);
+        managerInitializationFailed = !managerServiceBound;
 
         pcGridAdapter = new PcGridAdapter(this);
 
@@ -1124,32 +1144,22 @@ public class PcView extends BaseActivity {
             return;
         }
 
-        if (connectionState.getRunningAppId() != 0) {
-            launchStream(
-                    new NvApp(
-                            "app",
-                            connectionState.getRunningAppId(),
-                            false),
-                    snapshot);
-            return;
-        }
-
-        RecentStreamSession recentSession = streamLauncher == null
-                ? null
-                : streamLauncher.findRecentSession(
-                        snapshot.getRecord().getIdentity()
-                                .getId().getValue());
-        if (recentSession != null) {
-            launchStream(
-                    new NvApp(
-                            recentSession.getAppName(),
-                            recentSession.getAppId(),
-                            recentSession.supportsHdr()),
-                    snapshot);
+        NvApp targetApp = resolveHostApp(snapshot);
+        if (targetApp != null) {
+            launchStream(targetApp, snapshot);
         }
         else {
             doAppList(snapshot, false, false);
         }
+    }
+
+    private NvApp resolveHostApp(HostRuntimeSnapshot snapshot) {
+        String hostId = snapshot.getRecord().getIdentity().getId().getValue();
+        RecentStreamSession target = RecentStreamSession.resolveForLaunch(
+                snapshot.getConnectionState().getRunningAppId(),
+                streamLauncher == null ? null : streamLauncher.findRecentSession(hostId));
+        return target == null ? null : new NvApp(
+                target.getAppName(), target.getAppId(), target.supportsHdr());
     }
 
     private void openPcContextMenu(HostRuntimeSnapshot snapshot) {
@@ -1182,10 +1192,20 @@ public class PcView extends BaseActivity {
                     action.iconResId,
                     action.runnable));
         }
+        HostConnectionState state = snapshot.getConnectionState();
+        String details = getString(hostStatusResource(state.getReachability())).trim();
+        HostEndpoint endpoint = state.getActiveEndpoint();
+        if (state.getReachability() == HostConnectionState.Reachability.ONLINE && endpoint != null) {
+            String address = endpoint.getAddress();
+            if (endpoint.getPort() != NvHTTP.DEFAULT_HTTP_PORT) {
+                if (address.contains(":")) address = "[" + address + "]";
+                address += ":" + endpoint.getPort();
+            }
+            details += " · " + address;
+        }
         actionMenuPresenter.show(
                 snapshot.getRecord().getIdentity().getDisplayName(),
-                getText(hostStatusResource(snapshot.getConnectionState()
-                        .getReachability())),
+                details,
                 presentedActions,
                 () -> {
                     pendingHostMenuComputer = null;
@@ -1232,10 +1252,7 @@ public class PcView extends BaseActivity {
         }
         else {
             if (connectionState.getRunningAppId() != 0) {
-                final NvApp runningApp = new NvApp(
-                        "app",
-                        connectionState.getRunningAppId(),
-                        false);
+                final NvApp runningApp = resolveHostApp(snapshot);
                 actions.add(new MenuAction(R.string.applist_menu_resume, R.drawable.ic_m3_play_arrow, new Runnable() {
                     @Override
                     public void run() {
@@ -1440,16 +1457,16 @@ public class PcView extends BaseActivity {
             return;
         }
         ArrayList<HostRuntimeSnapshot> hosts = new ArrayList<>();
-        Set<String> hostsWithRecentStreams = new HashSet<>();
+        Map<String, RecentStreamSession> sessions = new HashMap<>();
         for (int index = 0; index < pcGridAdapter.getCount(); index++) {
             ComputerObject computer =
                     (ComputerObject) pcGridAdapter.getItem(index);
             HostRuntimeSnapshot snapshot = computer.getSnapshot();
             hosts.add(snapshot);
             String hostId = snapshot.getRecord().getIdentity().getId().getValue();
-            if (streamLauncher != null &&
-                    streamLauncher.findRecentSession(hostId) != null) {
-                hostsWithRecentStreams.add(hostId);
+            RecentStreamSession session = streamLauncher == null ? null : streamLauncher.findRecentSession(hostId);
+            if (session != null) {
+                sessions.put(hostId, session);
             }
         }
         // The manager reports its persisted host count before it publishes
@@ -1460,8 +1477,9 @@ public class PcView extends BaseActivity {
         hostScreenRenderer.updateHosts(
                 hosts,
                 showEmptyState,
-                hostsWithRecentStreams,
-                streamLauncher == null ? null : streamLauncher.lastHostId());
+                sessions,
+                streamLauncher == null ? null : streamLauncher.lastHostId(),
+                managerInitializationFailed);
     }
 
     public static final class ComputerObject {

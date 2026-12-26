@@ -32,6 +32,14 @@ public final class RecentStreamSession {
         return appSupportsHdr;
     }
 
+    /** A running app takes precedence. Keep its known title and HDR flag only on an exact ID match. */
+    public static RecentStreamSession resolveForLaunch(int runningAppId, RecentStreamSession recent) {
+        if (runningAppId == 0 || (recent != null && recent.appId == runningAppId)) {
+            return recent;
+        }
+        return new RecentStreamSession(null, runningAppId, false);
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

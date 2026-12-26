@@ -39,6 +39,7 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** Lifecycle-bound action dialog used by host and app menus. */
 class ActionMenuPresenter(private val context: Context) {
@@ -73,7 +74,7 @@ class ActionMenuPresenter(private val context: Context) {
                                 color = MiuixTheme.colorScheme.onSurfaceSecondary, style = MiuixTheme.textStyles.body2)
                         }
                         val destructive = actions.filter { it.iconRes == R.drawable.ic_m3_delete || it.iconRes == R.drawable.ic_m3_logout }
-                        Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                        Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).scrollEndHaptic().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             for (group in listOf(actions - destructive.toSet(), destructive)) {
                                 if (group.isEmpty()) continue

@@ -15,8 +15,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -81,6 +87,7 @@ import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.preference.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** Creates lifecycle-bound editors for settings values. */
 class SettingsValueEditors(private val activity: Activity) {
@@ -125,6 +132,7 @@ class SettingsValueEditors(private val activity: Activity) {
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false).heightIn(max = 520.dp)
+                    .then(if (useMiuix) Modifier.scrollEndHaptic() else Modifier)
                     .verticalScroll(rememberScrollState()),
             ) {
                 entries.indices.forEach { index ->
@@ -178,6 +186,7 @@ class SettingsValueEditors(private val activity: Activity) {
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false).heightIn(max = 520.dp)
+                        .then(if (useMiuix) Modifier.scrollEndHaptic() else Modifier)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     entries.indices.forEach { index ->
@@ -284,9 +293,14 @@ class SettingsValueEditors(private val activity: Activity) {
         var selectedValue by remember(currentValue) {
             mutableStateOf(currentValue)
         }
-        var widthInput by remember { mutableStateOf("") }
-        var heightInput by remember { mutableStateOf("") }
-        var validationError by remember {
+        val widthInput = rememberTextFieldState()
+        val heightInput = rememberTextFieldState()
+        val dimensionFilter = remember {
+            InputTransformation {
+                if (length > 5 || !asCharSequence().all(Char::isDigit)) revertAllChanges()
+            }
+        }
+        var validationError by remember(widthInput.text, heightInput.text) {
             mutableStateOf<CharSequence?>(null)
         }
         var editing by remember { mutableStateOf(false) }
@@ -295,8 +309,8 @@ class SettingsValueEditors(private val activity: Activity) {
         val widthFocus = remember { FocusRequester() }
         val submitCustomResolution = {
             addCustomResolution(
-                widthInput,
-                heightInput,
+                widthInput.text.toString(),
+                heightInput.text.toString(),
                 options,
                 addListener,
                 onError = { validationError = it },
@@ -307,8 +321,8 @@ class SettingsValueEditors(private val activity: Activity) {
                         focus.clearFocus()
                         dialog.dismiss()
                     }
-                    widthInput = ""
-                    heightInput = ""
+                    widthInput.clearText()
+                    heightInput.clearText()
                 },
             )
         }
@@ -316,7 +330,7 @@ class SettingsValueEditors(private val activity: Activity) {
         SettingsDialogCard(title = title, scrollable = editing) {
             if (useMiuix && !editing) {
                 val choices = rememberScrollState()
-                Column(Modifier.weight(1f, fill = false).heightIn(max = 410.dp).verticalScroll(choices)) {
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 410.dp).scrollEndHaptic().verticalScroll(choices)) {
                     options.forEach { option ->
                         MiChoice(option.label, option.value == selectedValue,
                             onClick = {
@@ -402,16 +416,10 @@ class SettingsValueEditors(private val activity: Activity) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 EditorField(
-                    value = widthInput,
-                    onValueChange = { candidate ->
-                        if (candidate.length <= 5 && candidate.all(Char::isDigit)) {
-                            widthInput = candidate
-                            validationError = null
-                        }
-                    },
+                    state = widthInput,
+                    inputTransformation = dimensionFilter,
                     modifier = Modifier.weight(1f).focusRequester(widthFocus).testTag("resolution.width"),
                     label = activity.getString(R.string.settings_custom_resolution_width),
-                    singleLine = true,
                     isError = validationError != null,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -425,24 +433,16 @@ class SettingsValueEditors(private val activity: Activity) {
                     fontWeight = FontWeight.Normal,
                 )
                 EditorField(
-                    value = heightInput,
-                    onValueChange = { candidate ->
-                        if (candidate.length <= 5 && candidate.all(Char::isDigit)) {
-                            heightInput = candidate
-                            validationError = null
-                        }
-                    },
+                    state = heightInput,
+                    inputTransformation = dimensionFilter,
                     modifier = Modifier.weight(1f).testTag("resolution.height"),
                     label = activity.getString(R.string.settings_custom_resolution_height),
-                    singleLine = true,
                     isError = validationError != null,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { submitCustomResolution() },
-                    ),
+                    onKeyboardAction = { submitCustomResolution() },
                 )
             }
             validationError?.let { error ->
@@ -461,7 +461,7 @@ class SettingsValueEditors(private val activity: Activity) {
                         validationError = null
                     },
                     onConfirm = submitCustomResolution,
-                    enabled = widthInput.isNotBlank() && heightInput.isNotBlank(),
+                    enabled = widthInput.text.isNotBlank() && heightInput.text.isNotBlank(),
                 )
             } else Button(
                 onClick = submitCustomResolution,
@@ -509,7 +509,7 @@ class SettingsValueEditors(private val activity: Activity) {
                     normalizer.normalize(candidate.roundToInt()).toFloat()
                 },
                 valueRange = minimum.toFloat()..maximum.toFloat(),
-                steps = 0,
+                steps = if (useMiuix) ((maximum - minimum) / step.coerceAtLeast(1) - 1).coerceAtLeast(0) else 0,
                 onEffectiveValueChanged = { value = it.roundToInt() },
             )
             ConfirmButtons(
@@ -569,7 +569,7 @@ class SettingsValueEditors(private val activity: Activity) {
         val haptics = LocalHapticFeedback.current
         SettingsDialogCard(title = title) {
             if (useMiuix) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f, fill = false).scrollEndHaptic().verticalScroll(rememberScrollState())) {
                     entries.forEachIndexed { index, entry ->
                         MiChoice(entry.toString(), selectedIndex == index, onClick = { selectedIndex = index })
                     }
@@ -612,12 +612,12 @@ class SettingsValueEditors(private val activity: Activity) {
         maxLength: Int,
         listener: TextSubmissionListener,
     ): PageModal = showDialog(title) { dialog ->
-        var value by remember(currentValue) { mutableStateOf(currentValue) }
-        var validationError by remember {
+        val value = rememberTextFieldState(currentValue)
+        var validationError by remember(value.text) {
             mutableStateOf<CharSequence?>(null)
         }
         val submit = {
-            validationError = listener.onSubmitted(value)
+            validationError = listener.onSubmitted(value.text.toString())
             if (validationError == null) {
                 dialog.dismiss()
             }
@@ -630,15 +630,11 @@ class SettingsValueEditors(private val activity: Activity) {
                 )
             }
             EditorField(
-                value = value,
-                onValueChange = { candidate ->
-                    if (maxLength <= 0 || candidate.length <= maxLength) {
-                        value = candidate
-                        validationError = null
-                    }
+                state = value,
+                inputTransformation = remember(maxLength) {
+                    if (maxLength > 0) InputTransformation.maxLengthReject(maxLength) else null
                 },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
                 isError = validationError != null,
                 error = validationError?.toString(),
                 keyboardOptions = KeyboardOptions(
@@ -649,7 +645,7 @@ class SettingsValueEditors(private val activity: Activity) {
                     },
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
+                onKeyboardAction = { submit() },
             )
             ConfirmButtons(
                 onCancel = dialog::dismiss,
@@ -732,7 +728,7 @@ class SettingsValueEditors(private val activity: Activity) {
         if (useMiuix) {
             Column(
                 modifier = Modifier.fillMaxWidth().testTag("settings.editor")
-                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    .then(if (scrollable) Modifier.scrollEndHaptic().verticalScroll(rememberScrollState()) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = content,
             )
@@ -769,23 +765,25 @@ class SettingsValueEditors(private val activity: Activity) {
 
     @Composable
     private fun EditorField(
-        value: String, onValueChange: (String) -> Unit, modifier: Modifier, isError: Boolean,
-        keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions = KeyboardActions.Default,
-        label: String = "", error: String? = null, singleLine: Boolean = true,
+        state: TextFieldState, inputTransformation: InputTransformation?, modifier: Modifier, isError: Boolean,
+        keyboardOptions: KeyboardOptions, onKeyboardAction: KeyboardActionHandler? = null,
+        label: String = "", error: String? = null,
     ) {
         if (useMiuix) {
             Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                GlassTextField(value, onValueChange, modifier = Modifier.fillMaxWidth(),
+                GlassTextField(state, modifier = Modifier.fillMaxWidth(), inputTransformation = inputTransformation,
                     label = label, useLabelAsPlaceholder = true,
                     colors = GlassTextFieldDefaults.textFieldColors(
                         borderColor = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
                     ),
-                    singleLine = singleLine, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions)
+                    lineLimits = TextFieldLineLimits.SingleLine, keyboardOptions = keyboardOptions,
+                    onKeyboardAction = onKeyboardAction)
                 if (error != null) MiText(error, color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.body2)
             }
-        } else OutlinedTextField(value, onValueChange, modifier,
-            label = if (label.isBlank()) null else { { Text(label) } }, singleLine = singleLine, isError = isError,
-            supportingText = error?.let { { Text(it) } }, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions)
+        } else OutlinedTextField(state, modifier, inputTransformation = inputTransformation,
+            label = if (label.isBlank()) null else { { Text(label) } }, lineLimits = TextFieldLineLimits.SingleLine,
+            isError = isError, supportingText = error?.let { { Text(it) } },
+            keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction)
     }
 
     @Composable

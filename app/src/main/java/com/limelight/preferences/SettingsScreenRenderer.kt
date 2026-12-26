@@ -67,7 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.components.LocalBackdrop
+import com.limelight.ui.compose.components.MiCategoryIcon
 import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MiSearch
 import com.limelight.ui.compose.components.MoonlightScreen
@@ -77,19 +79,21 @@ import com.limelight.ui.compose.components.performToggleHapticFeedback
 import com.limelight.ui.compose.components.windowSizeDp
 import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.miuixGlassStyle
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -913,18 +917,20 @@ class SettingsScreenRenderer(
             compact || it.isBlank() || it == value || it == title
         }
         when {
-            row.hasSwitchControl() -> SwitchPreference(
+            row.hasSwitchControl() -> MiSwitchRow(
                 title = title, summary = summary, startAction = icon, modifier = tag,
                 checked = row.isChecked, enabled = row.isEnabled, onCheckedChange = switchAction(row.id),
             )
             row.hasNumericSlider() && !compact -> {
                 val range = row.sliderMinimum.toFloat()..row.sliderMaximum.toFloat()
+                val step = row.sliderStep.coerceAtLeast(1)
                 var position by remember(row.id, row.sliderValue) { mutableFloatStateOf(row.sliderValue.toFloat()) }
                 SliderPreference(
                     title = title, summary = summary, startAction = icon, modifier = tag,
                     value = position, valueRange = range, valueText = value, enabled = row.isEnabled,
+                    steps = ((row.sliderMaximum - row.sliderMinimum) / step - 1).coerceAtLeast(0),
+                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                     onValueChange = { candidate ->
-                        val step = row.sliderStep.coerceAtLeast(1)
                         val index = ((candidate - row.sliderMinimum) / step).roundToInt()
                         val next = (row.sliderMinimum + index * step).coerceIn(row.sliderMinimum, row.sliderMaximum)
                         if (next != position.toInt()) {
@@ -937,6 +943,7 @@ class SettingsScreenRenderer(
             row.hasInlineChoices() -> GlassDropdownPreference(
                 title = title, summary = summary, startAction = icon, modifier = tag,
                 enabled = row.isEnabled, backdrop = LocalBackdrop.current,
+                visuals = GlassPopupDefaults.visuals(style = miuixGlassStyle),
                 items = row.inlineChoices.map { it.label.toString().trim() },
                 selectedIndex = row.inlineChoices.indexOfFirst { it.value == row.selectedChoiceValue }.coerceAtLeast(0),
                 onSelectedIndexChange = { index ->
@@ -1185,7 +1192,7 @@ class SettingsScreenRenderer(
     ) {
         if (useMiuix) {
             val icon: (@Composable () -> Unit)? = if (iconRes == 0) null else {
-                { MiGlyph(iconRes, modifier = Modifier.padding(end = 4.dp), size = 21.dp, tint = MiuixTheme.colorScheme.onSurfaceSecondary) }
+                { MiCategoryIcon(iconRes) }
             }
             val row = Modifier.fillMaxWidth().then(if (testTag == null) Modifier else Modifier.testTag(testTag))
             if (willUseWideLayout()) {
@@ -1200,7 +1207,7 @@ class SettingsScreenRenderer(
                     summary = supportingText.trim().takeIf {
                         iconRes == R.drawable.ic_m3_tune && it.isNotBlank() && LocalConfiguration.current.fontScale <= 1.15f
                     },
-                    onClick = onClick, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+                    onClick = onClick, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 )
             } else {
                 ArrowPreference(

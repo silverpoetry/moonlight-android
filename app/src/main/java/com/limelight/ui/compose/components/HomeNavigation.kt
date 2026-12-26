@@ -13,10 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -27,13 +23,12 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
+import com.limelight.ui.compose.theme.miuixGlassStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
@@ -44,6 +39,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
@@ -70,7 +66,7 @@ internal fun HomeNavigation(
     val style = checkNotNull(LocalInterfaceStore.current).current
     val icons = if (style.miuix) remember {
         listOf(MiuixIcons.Symbol.Computer, MiuixIcons.Symbol.Settings, MiuixIcons.Symbol.Info)
-            .map { it.toImageVector() }
+            .map { it.toImageVector(weight = SymbolWeights.Medium) }
     } else listOf(R.drawable.ic_nav_hosts, R.drawable.ic_nav_settings, R.drawable.ic_nav_about)
         .map { ImageVector.vectorResource(it) }
     val titles = listOf(R.string.nav_hosts, R.string.settings_title, R.string.nav_about)
@@ -93,7 +89,7 @@ internal fun HomeNavigation(
     BackHandler(enabled = pager.targetPage != 0) { navigate(0) }
     LaunchedEffect(pager.targetPage) { focus.clearFocus() }
     val floating = style.miuix && style.floating
-    val backdrop = rememberPageBackdrop(style.miuix && style.blur)
+    val backdrop = rememberPageBackdrop(floating && style.blur)
     val density = LocalDensity.current
     val bottomSafe = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
         .union(WindowInsets.captionBar).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -130,20 +126,7 @@ internal fun HomeNavigation(
                 }
             }
         }
-        // Blend scrolling rows into the bottom safe area. The glass capsule samples the
-        // original pager, so this band never re-blurs the capsule or its labels.
-        if (floating) {
-            val surface = MiuixTheme.colorScheme.surface
-            val fade = remember(surface) {
-                Brush.verticalGradient(0f to Color.Transparent, .45f to surface.copy(alpha = .24f),
-                    .76f to surface.copy(alpha = .70f), 1f to surface)
-            }
-            val band = if (backdrop != null) Modifier.progressiveTextureBlur(
-                backdrop = backdrop, shape = RectangleShape, gradient = ProgressiveBlur.Bottom, blurRadius = 24f,
-            ) else Modifier
-            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(inset + 8.dp)
-                .then(band).drawBehind { drawRect(fade) })
-        }
+        // Only the capsule samples the pager. Its safe-area margins must stay transparent.
         val selection = pager.targetPage
         AnimatedContent(
             targetState = when {
@@ -161,8 +144,9 @@ internal fun HomeNavigation(
             when (mode) {
                 0 -> GlassNavigationBar(
                     items = items, selectedIndex = selection, onSelect = navigate, backdrop = backdrop,
+                    style = miuixGlassStyle,
                     defaultWindowInsetsPadding = false,
-                    modifier = Modifier.testTag("home.glass").windowInsetsPadding(bottomSafe).padding(horizontal = 16.dp)
+                    modifier = Modifier.testTag("home.glass").windowInsetsPadding(bottomSafe).padding(horizontal = 24.dp)
                         .widthIn(max = 84.dp * items.size).fillMaxWidth(),
                 )
                 1 -> MiBar(modifier = Modifier.testTag("home.fixed")) {

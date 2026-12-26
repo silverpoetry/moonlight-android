@@ -35,11 +35,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiSwitch
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
@@ -211,10 +215,35 @@ fun MoonlightStepSlider(
         top.yukonga.miuix.kmp.basic.Slider(
             value = value, onValueChange = update, modifier = modifier,
             valueRange = valueRange, steps = steps, enabled = enabled,
+            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
         )
     } else {
         Slider(value = value, onValueChange = update, modifier = modifier, valueRange = valueRange, steps = steps, enabled = enabled)
     }
+}
+
+/** Miuix handles feedback inside Switch. Its preference row otherwise toggles silently. */
+@Composable
+internal fun MiSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
+) {
+    val haptics = LocalHapticFeedback.current
+    BasicComponent(
+        title = title, summary = summary, startAction = startAction, modifier = modifier,
+        enabled = enabled, insideMargin = insideMargin, role = Role.Switch,
+        onClick = {
+            haptics.performToggleHapticFeedback(!checked)
+            onCheckedChange(!checked)
+        },
+        endActions = { MiSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) },
+    )
 }
 
 /** Switch with one semantic haptic for each user-requested state change. */

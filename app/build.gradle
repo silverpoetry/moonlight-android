@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import com.moonlight.buildlogic.VerifyReleaseIdentityProvider
 import com.moonlight.buildlogic.VerifyReleaseManifestPolicy
 
 plugins {
@@ -22,8 +23,8 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        versionName = "12.1-261226.2"
-        versionCode = 326
+        versionName = "12.1-261226.5"
+        versionCode = 329
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
     }
@@ -170,8 +171,15 @@ androidComponents {
             dependsOn(manifestPolicyTask)
         }
         if (variant.name == 'nonRootRelease') {
+            def identityTask = tasks.register(
+                    "verify${taskSuffix}IdentityProvider",
+                    VerifyReleaseIdentityProvider) {
+                group = 'verification'
+                description = 'Checks that R8 preserves first-run client certificate creation.'
+                mappingFile.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE.INSTANCE))
+            }
             rootProject.tasks.named('verifyNonRootRelease').configure {
-                dependsOn(manifestPolicyTask)
+                dependsOn(manifestPolicyTask, identityTask)
             }
         }
     }
