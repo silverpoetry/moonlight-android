@@ -8,8 +8,21 @@ import androidx.fragment.app.FragmentActivity;
 import android.view.WindowManager;
 
 import com.limelight.settings.android.AndroidAppLocale;
+import com.limelight.ui.compose.components.PageOverlays;
 
 public class BaseActivity extends FragmentActivity {
+    private final PageOverlays pageOverlays = new PageOverlays();
+
+    public PageOverlays getPageOverlays() {
+        return pageOverlays;
+    }
+
+    @Override
+    protected void onDestroy() {
+        pageOverlays.clear();
+        super.onDestroy();
+    }
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

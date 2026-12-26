@@ -3,16 +3,18 @@ package com.limelight.ui.gamemenu
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +31,9 @@ import com.limelight.R
 import com.limelight.binding.input.virtual_controller.keyboard.VirtualControlEditMode
 import com.limelight.settings.virtualcontrols.VirtualControlSettings
 import com.limelight.settings.virtualcontrols.VirtualControlSettingsUpdate
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
 /** Live Material 3 editor for virtual gamepad and virtual-key presentation. */
 class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
@@ -145,6 +150,12 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
             stringResource(R.string.game_menu_edit_mode_default) to VirtualControlEditMode.ACTIVE,
             stringResource(R.string.game_menu_edit_mode_layout) to VirtualControlEditMode.MOVE_BUTTONS,
         )
+        if (useMiuix) {
+            TabRow(options.map { it.first }, options.indexOfFirst { it.second == selected }.coerceAtLeast(0),
+                onTabSelected = { if (options[it].second != selected) onSelected(options[it].second) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            return
+        }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (label, mode) ->
                 SegmentedButton(
@@ -172,6 +183,16 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
         onSelected: (String) -> Unit,
     ) {
         val haptics = LocalHapticFeedback.current
+        if (useMiuix && values.isNotEmpty()) {
+            GlassDropdownPreference(
+                title = stringResource(R.string.game_menu_layout_scheme),
+                items = values.mapIndexed { i, value -> names.getOrElse(i) { value } },
+                selectedIndex = values.indexOf(selected).coerceAtLeast(0),
+                onSelectedIndexChange = { if (selected != values[it]) onSelected(values[it]) },
+                insideMargin = PaddingValues(vertical = 10.dp), backdrop = null,
+            )
+            return
+        }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.game_menu_layout_scheme), style = MaterialTheme.typography.labelMedium)
             Row(
@@ -212,6 +233,12 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
             stringResource(R.string.game_menu_color_white) to 0xF0FFFFFF.toInt(),
             stringResource(R.string.game_menu_color_gray) to 0xFF888888.toInt(),
         )
+        if (useMiuix) {
+            TabRow(options.map { it.first }, options.indexOfFirst { it.second == settings.normalColor }.coerceAtLeast(0),
+                onTabSelected = { if (options[it].second != settings.normalColor) onSelected(options[it].second) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            return
+        }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (label, color) ->
                 SegmentedButton(

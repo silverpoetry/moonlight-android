@@ -1,21 +1,30 @@
 package com.limelight.preferences
 
-import android.app.Instrumentation.ActivityMonitor
 import android.app.Activity
+import android.app.Instrumentation.ActivityMonitor
 import android.util.TypedValue
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.limelight.R
+import com.limelight.settings.stream.StreamResolutionSettingKeys
 import com.limelight.settings.transfer.TransferSettingKeys
+import com.limelight.ui.compose.components.ActionMenuPresenter
+import com.limelight.ui.compose.components.PageOverlays
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -131,5 +140,54 @@ class StreamSettingsRenderingTest {
         }
         composeRule.waitForIdle()
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun cancelCustomResolutionReturnsToPresetsAndClosesWithoutLeavingSettings() {
+        val tag = SettingsScreenRenderer.ROW_TEST_TAG_PREFIX + StreamResolutionSettingKeys.RESOLUTION.name
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.onNodeWithTag("settings.editor").assertExists()
+        composeRule.onNodeWithTag("resolution.custom").performClick()
+        composeRule.onNodeWithTag("resolution.width", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("resolution.height", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.settings_cancel)).performClick()
+        composeRule.onNodeWithTag("resolution.custom").assertIsDisplayed()
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntil(4000) {
+            composeRule.onAllNodesWithTag("settings.editor").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun searchFindsInterfaceControlsAndCanBeCanceled() {
+        val title = composeRule.activity.getString(R.string.interface_style)
+        composeRule.onNode(hasSetTextAction()).performTextInput("Miuix")
+        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.settings_cancel)).performClick()
+        composeRule.onAllNodesWithText(title).assertCountEquals(0)
+        composeRule.onNodeWithTag(SettingsScreenRenderer.FEATURED_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun replacingActionSheetWithConfirmationReleasesMenuOnlyOnce() {
+        var releases = 0
+        var approvals = 0
+        val activity = composeRule.activity
+        val menu = ActionMenuPresenter(activity)
+        composeRule.runOnUiThread {
+            menu.show("Studio", null, listOf(ActionMenuPresenter.Action("Remove", R.drawable.ic_m3_delete) {
+                check(PageOverlays.confirm(activity, "Studio", "Confirm?", "Remove host", { approvals++ }, null))
+            }), { releases++ })
+        }
+        composeRule.onNodeWithTag("menu.actions").assertIsDisplayed()
+        composeRule.onNodeWithText("Remove").performClick()
+        composeRule.onNodeWithText("Confirm?").assertIsDisplayed()
+        composeRule.onNodeWithText("Remove host").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, approvals)
+            assertEquals(1, releases)
+        }
     }
 }

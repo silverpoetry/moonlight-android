@@ -4,5 +4,7 @@ package com.limelight.stream.launch;
 public interface RecentStreamSessionRepository {
     RecentStreamSession find(String hostId);
 
+    default String lastHostId() { return null; }
+
     void save(String hostId, RecentStreamSession session);
 }

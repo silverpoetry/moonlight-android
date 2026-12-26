@@ -99,6 +99,7 @@
 
         <activity
             android:name=".PcView"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:theme="@style/LaunchTheme"
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection">
@@ -126,6 +127,7 @@
         </activity>
         <activity
             android:name=".AppView"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection">
             <meta-data android:name="WindowManagerPreference:FreeformWindowSize" android:value="system-default" />
@@ -133,6 +135,7 @@
         </activity>
         <activity
             android:name=".preferences.StreamSettings"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:theme="@style/SettingsActivityTheme"
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
@@ -144,7 +147,7 @@
             android:name=".preferences.AddComputerManually"
             android:exported="false"
             android:theme="@style/MoonlightDialogActivityTheme"
-            android:windowSoftInputMode="stateVisible"
+            android:windowSoftInputMode="stateVisible|adjustResize"
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
             android:label="@string/activity_label_add_computer_manually">
             <meta-data android:name="WindowManagerPreference:FreeformWindowSize" android:value="system-default" />

@@ -1,11 +1,11 @@
 package com.limelight.preferences;
 
 import android.app.Activity;
-import android.app.Dialog;
+import com.limelight.ui.compose.components.PageModal;
 
 import com.limelight.settings.stream.StreamResolutionCodec;
 import com.limelight.settings.stream.StreamResolutionSettingKeys;
-import com.limelight.ui.compose.settings.MaterialSettingsDialogFactory;
+import com.limelight.ui.compose.settings.SettingsValueEditors;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -13,7 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Lifecycle-bound presenter for Material 3 settings value editors. */
+/** Lifecycle-bound presenter for settings value editors. */
 final class SettingsDialogPresenter {
     interface Listener {
         void onListValueSelected(SettingsItem item, String value);
@@ -40,8 +40,8 @@ final class SettingsDialogPresenter {
     private final Activity activity;
     private final SettingsStore store;
     private final Listener listener;
-    private final MaterialSettingsDialogFactory dialogFactory;
-    private Dialog activeDialog;
+    private final SettingsValueEditors dialogFactory;
+    private PageModal activeDialog;
     private Runnable activeDialogDismissAction;
     private boolean destroyed;
 
@@ -52,7 +52,7 @@ final class SettingsDialogPresenter {
         this.activity = Objects.requireNonNull(activity, "activity");
         this.store = Objects.requireNonNull(store, "store");
         this.listener = Objects.requireNonNull(listener, "listener");
-        dialogFactory = new MaterialSettingsDialogFactory(
+        dialogFactory = new SettingsValueEditors(
                 this.activity);
     }
 
@@ -214,13 +214,13 @@ final class SettingsDialogPresenter {
         return activeDialog != null && activeDialog.isShowing();
     }
 
-    private void trackDismissal(Dialog dialog) {
+    private void trackDismissal(PageModal dialog) {
         trackDismissal(dialog, null);
     }
 
-    private void trackDismissal(Dialog dialog, Runnable dismissAction) {
+    private void trackDismissal(PageModal dialog, Runnable dismissAction) {
         activeDialogDismissAction = dismissAction;
-        dialog.setOnDismissListener(ignored -> {
+        dialog.setOnDismissListener(() -> {
             if (activeDialog == dialog) {
                 activeDialog = null;
                 Runnable action = activeDialogDismissAction;

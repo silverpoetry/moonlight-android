@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,10 +36,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MoonlightActionRow
 import com.limelight.ui.compose.components.MoonlightGroup
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.filepush.FilePushController
 import com.limelight.ui.filepush.FilePushTarget
 import com.limelight.ui.filepush.android.AndroidFilePushHostCatalog
@@ -46,6 +51,13 @@ import com.limelight.ui.filepush.android.AndroidFilePushUploader
 import com.limelight.utils.BackNavigationRegistration
 import com.limelight.utils.UiToast
 import java.util.concurrent.Executor
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiProgress
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class FilePushActivity : BaseActivity() {
     private var controller: FilePushController? = null
@@ -255,6 +267,62 @@ private fun FilePushScreen(
         is FilePushUiState.TerminalError -> stringResource(R.string.file_push_failed_title)
         else -> stringResource(R.string.desktop_file_share_target)
     }
+    if (useMiuix) {
+        val list = rememberLazyListState()
+        MiPage(title, list.canScrollBackward, onBack) { modifier, padding ->
+            LazyColumn(state = list, modifier = modifier, contentPadding = padding,
+                horizontalAlignment = Alignment.CenterHorizontally, overscrollEffect = null,
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item {
+                    MoonlightGroup(Modifier.widthIn(max = 600.dp)) {
+                        BasicComponent(
+                            title = pluralStringResource(R.plurals.file_push_selection_count, selectionCount, selectionCount),
+                            summary = when (state) {
+                                is FilePushUiState.RecoverableError -> state.message
+                                is FilePushUiState.TerminalError -> state.message
+                                else -> subtitleForState(state)
+                            },
+                            startAction = { MiGlyph(R.drawable.ic_clipboard_send, Modifier.padding(end = 8.dp)) },
+                        )
+                    }
+                }
+                when (state) {
+                    FilePushUiState.LoadingHosts -> item { InfiniteProgressIndicator() }
+                    is FilePushUiState.HostPicker -> item {
+                        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+                            SmallTitle(stringResource(R.string.file_push_host_section))
+                            MoonlightGroup {
+                                state.hosts.forEach { host ->
+                                    MoonlightActionRow(host.displayName, stringResource(R.string.file_push_host_paired, host.address),
+                                        R.drawable.ic_host_computer, { onHostSelected(host) })
+                                }
+                            }
+                        }
+                    }
+                    is FilePushUiState.Uploading -> item { UploadProgress(state) }
+                    else -> Unit
+                }
+                item {
+                    Column(Modifier.widthIn(max = 600.dp)) {
+                        when (state) {
+                            is FilePushUiState.RecoverableError -> MiDialogButtons(
+                                onClose, onRetry, stringResource(R.string.file_push_retry),
+                                cancelText = stringResource(R.string.file_transfer_close))
+                            is FilePushUiState.Uploading -> Unit
+                            else -> GlassDialogButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+                                MiText(stringResource(when (state) {
+                                    is FilePushUiState.Complete -> R.string.file_transfer_done
+                                    is FilePushUiState.TerminalError -> R.string.file_transfer_close
+                                    else -> R.string.file_push_cancel
+                                }))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     MoonlightScreen(title = title, onBack = onBack) { contentPadding ->
         LazyColumn(
             modifier = Modifier
@@ -420,6 +488,16 @@ private fun UploadProgress(state: FilePushUiState.Uploading) {
             R.string.file_transfer_progress_transferred,
             Formatter.formatFileSize(context, state.transferredBytes),
         )
+    }
+    if (useMiuix) {
+        MoonlightGroup(Modifier.widthIn(max = 600.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MiText(detail, style = MiuixTheme.textStyles.body1)
+                MiProgress(modifier = Modifier.fillMaxWidth(),
+                    progress = if (hasTotal) (state.transferredBytes.toFloat() / state.totalBytes).coerceIn(0f, 1f) else null)
+            }
+        }
+        return
     }
     MoonlightGroup(modifier = Modifier.widthIn(max = 640.dp)) {
         Column(

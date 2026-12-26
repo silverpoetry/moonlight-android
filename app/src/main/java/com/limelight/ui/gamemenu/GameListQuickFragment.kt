@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,9 +22,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.shortcuts.GameMenuShortcut
+import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.gamemenu.bean.GameMenuQuickBean
 import com.limelight.utils.UiHelper
 import com.limelight.utils.UiToast
+import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /** Material 3 shortcut browser; persistence remains owned by GameMenuHost. */
 class GameListQuickFragment : ComposeGameMenuDialogFragment() {
@@ -89,11 +91,7 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
                     )
                 }
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                    ) {
+                    GameMenuListCard {
                         Column {
                             shortcuts.forEachIndexed { index, shortcut ->
                                 GameMenuActionRow(
@@ -103,7 +101,9 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
                                     trailing = if (shortcut.isEditable) {
                                         {
                                             IconButton(onClick = { pendingDelete = shortcut }) {
-                                                Icon(
+                                                if (useMiuix) MiGlyph(R.drawable.ic_m3_delete,
+                                                    description = stringResource(R.string.keyboard_delete))
+                                                else Icon(
                                                     painter = painterResource(R.drawable.ic_m3_delete),
                                                     contentDescription = stringResource(R.string.keyboard_delete),
                                                 )
@@ -114,7 +114,7 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
                                         shortcutSelectedListener?.onShortcutSelected(shortcut)
                                     },
                                 )
-                                if (index != shortcuts.lastIndex) {
+                                if (!useMiuix && index != shortcuts.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 44.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant,
@@ -128,20 +128,27 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
         }
 
         pendingDelete?.let { shortcut ->
-            AlertDialog(
-                onDismissRequest = { pendingDelete = null },
+            val cancel = { pendingDelete = null }
+            val remove = {
+                if (host.deleteGameMenuShortcut(shortcut.id)) {
+                    shortcuts = loadShortcuts()
+                    shortcutsChangedListener?.run()
+                } else {
+                    showPersistenceFailure()
+                }
+                pendingDelete = null
+            }
+            if (useMiuix) {
+                GlassDialog(show = true, title = shortcut.name, backdrop = null, onDismissRequest = cancel) {
+                    Text(stringResource(R.string.keyboard_delete_confirmation), modifier = Modifier.padding(bottom = 16.dp))
+                    MiDialogButtons(cancel, remove, confirmText = stringResource(R.string.keyboard_delete), destructive = true)
+                }
+            } else AlertDialog(
+                onDismissRequest = cancel,
                 title = { Text(shortcut.name) },
                 text = { Text(stringResource(R.string.keyboard_delete_confirmation)) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        if (host.deleteGameMenuShortcut(shortcut.id)) {
-                            shortcuts = loadShortcuts()
-                            shortcutsChangedListener?.run()
-                        } else {
-                            showPersistenceFailure()
-                        }
-                        pendingDelete = null
-                    }) { Text(stringResource(R.string.keyboard_delete)) }
+                    TextButton(onClick = remove) { Text(stringResource(R.string.keyboard_delete)) }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {

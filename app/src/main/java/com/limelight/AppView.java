@@ -625,15 +625,16 @@ public class AppView extends BaseActivity {
         if (applicationScreenRenderer != null) {
             applicationScreenRenderer.showLoading();
         }
-        if (actionMenuPresenter != null) {
-            actionMenuPresenter.destroy();
-            actionMenuPresenter = null;
-        }
     }
 
     @Override
     protected void onDestroy() {
         activityDestroyed = true;
+        if (actionMenuPresenter != null) {
+            actionMenuPresenter.destroy();
+            actionMenuPresenter = null;
+        }
+
         if (streamLauncher != null) {
             streamLauncher.onOwnerDestroyed();
         }

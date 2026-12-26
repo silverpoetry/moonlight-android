@@ -1,29 +1,32 @@
 package com.limelight.ui.compose.theme
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.foundation.layout.WindowInsets
-import com.limelight.settings.android.InterfaceStyleStore
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
-import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.limelight.BaseActivity
 import com.limelight.settings.android.AndroidAppPresentationSettingsLoader
+import com.limelight.settings.android.InterfaceStyleStore
 import com.limelight.settings.app.AppPresentationSettingKeys
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColors
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
 
 private val MoonlightLightColors = lightColorScheme(
     primary = Color(0xFF5C5FDE),
@@ -147,7 +150,8 @@ fun MoonlightThemeFromSettings(content: @Composable () -> Unit) {
     val controller = remember(darkTheme) {
         ThemeController(
             colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
-            lightColors = miuixLightColors(surface = Color(0xFFF3F3F3)),
+            lightColors = miuixLightColors(surface = Color(0xFFF3F3F3), onBackgroundVariant = Color(0xFF8C9DB3)),
+            darkColors = miuixDarkColors(onSurfaceContainerHigh = Color(0xFFA8A8A8)),
             isDark = darkTheme,
         )
     }
@@ -165,6 +169,9 @@ fun MoonlightThemeFromSettings(content: @Composable () -> Unit) {
                         surface = colors.surface,
                         surfaceContainer = colors.surfaceContainer,
                         surfaceContainerHigh = colors.surfaceContainer,
+                        surfaceContainerHighest = colors.surfaceContainerHighest,
+                        secondaryContainer = colors.surfaceContainer,
+                        onSecondaryContainer = colors.onSurfaceSecondary,
                         surfaceVariant = colors.surface,
                         onBackground = colors.onBackground,
                         onSurface = colors.onSurface,
@@ -189,5 +196,9 @@ internal fun MoonlightPageRoot(content: @Composable () -> Unit) {
     MiuixScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { content() }
+    ) {
+        val overlays = (LocalActivity.current as? BaseActivity)?.pageOverlays
+        if (overlays == null) content()
+        else overlays.Host(useMiuix && LocalInterfaceStore.current?.current?.blur == true, content)
+    }
 }

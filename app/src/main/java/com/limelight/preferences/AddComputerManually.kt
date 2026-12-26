@@ -3,8 +3,8 @@ package com.limelight.preferences
 import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.Configuration
 import android.content.ServiceConnection
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -16,9 +16,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,22 +35,24 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.LaunchedEffect
 import com.limelight.BaseActivity
 import com.limelight.LimeLog
 import com.limelight.R
@@ -57,12 +64,9 @@ import com.limelight.computers.reachability.ClientConnectivityEndpoint
 import com.limelight.computers.reachability.Ipv4SubnetMatcher
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.jni.MoonBridge
+import com.limelight.ui.compose.components.MiDialogButtons
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
-import com.limelight.ui.compose.components.MiDialogButtons
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import com.limelight.ui.hosts.HostUiOperationController
 import com.limelight.utils.UiToast
 import java.net.Inet4Address
@@ -71,8 +75,14 @@ import java.net.InterfaceAddress
 import java.net.NetworkInterface
 import java.util.Collections
 import java.util.concurrent.Executor
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Scaffold as MiScaffold
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Material 3 dialog-style presentation adapter for manual host admission. */
+/** Dialog-style presentation adapter for manual host admission. */
 class AddComputerManually : BaseActivity() {
     private data class AddResult(
         val successful: Boolean,
@@ -318,6 +328,52 @@ private fun AddComputerDialog(
     onDismiss: () -> Unit,
     onDismissError: () -> Unit,
 ) {
+    if (useMiuix) {
+        val focus = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        var shown by remember { mutableStateOf(true) }
+        MiScaffold(containerColor = UiColor.Transparent) {
+            GlassDialog(
+                show = shown, backdrop = null,
+                title = stringResource(R.string.host_add),
+                insideMargin = DpSize(20.dp, 20.dp),
+                enableWindowDim = false,
+                onDismissRequest = { if (!operationInProgress) shown = false },
+                onDismissFinished = onDismiss,
+            ) {
+                LaunchedEffect(Unit) {
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    MiText(stringResource(R.string.host_add_help), style = MiuixTheme.textStyles.body2,
+                        textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                    GlassTextField(
+                        value = hostText, onValueChange = {
+                            if (errorMessage != null) onDismissError()
+                            onHostTextChanged(it)
+                        },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        enabled = !operationInProgress, label = stringResource(R.string.add_host_address),
+                        singleLine = true, useLabelAsPlaceholder = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (!operationInProgress) onConfirm() }),
+                        trailingIcon = if (operationInProgress) { {
+                            InfiniteProgressIndicator(Modifier.padding(end = 16.dp), size = 22.dp)
+                        } } else null,
+                    )
+                    MiText(errorMessage ?: stringResource(R.string.host_example, stringResource(R.string.addpc_address_placeholder)),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        style = MiuixTheme.textStyles.body2,
+                        color = if (errorMessage != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    MiDialogButtons({ shown = false }, onConfirm,
+                        enabled = !operationInProgress && hostText.isNotBlank(), canCancel = !operationInProgress)
+                }
+            }
+        }
+        return
+    }
     val isLandscape = LocalConfiguration.current.orientation ==
         Configuration.ORIENTATION_LANDSCAPE
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
@@ -327,8 +383,8 @@ private fun AddComputerDialog(
         keyboardController?.show()
     }
     Box(
-        modifier = Modifier.fillMaxSize().imePadding().padding(if (useMiuix) 12.dp else 24.dp),
-        contentAlignment = if (useMiuix && !isLandscape) Alignment.BottomCenter else Alignment.Center,
+        modifier = Modifier.fillMaxSize().imePadding().padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Card(
             modifier = Modifier
@@ -340,11 +396,11 @@ private fun AddComputerDialog(
             ),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(if (useMiuix) 18.dp else 28.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(28.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Text(
-                    text = stringResource(if (useMiuix) R.string.host_add else R.string.title_add_pc),
+                    text = stringResource(R.string.title_add_pc),
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 OutlinedTextField(
@@ -363,10 +419,7 @@ private fun AddComputerDialog(
                     ),
                     keyboardActions = KeyboardActions(onDone = { onConfirm() }),
                 )
-                if (useMiuix) {
-                    if (operationInProgress) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                    MiDialogButtons(onDismiss, onConfirm, enabled = !operationInProgress, canCancel = !operationInProgress)
-                } else Row(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,

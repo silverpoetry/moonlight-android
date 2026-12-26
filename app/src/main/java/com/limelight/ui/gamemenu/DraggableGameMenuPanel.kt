@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,8 +28,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** A bottom sheet in portrait and a right-side sheet in landscape. */
 @Composable
@@ -55,7 +54,7 @@ internal fun DraggableGameMenuPanel(
         }
     }
 
-    Surface(
+    GamePanel(
         modifier = Modifier
             .fillMaxSize()
             .offset {
@@ -67,7 +66,6 @@ internal fun DraggableGameMenuPanel(
         } else {
             RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         },
-        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Box(Modifier.fillMaxSize()) {
             content(

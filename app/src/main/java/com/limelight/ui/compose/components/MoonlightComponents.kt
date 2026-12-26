@@ -27,18 +27,21 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import com.limelight.ui.compose.theme.useMiuix
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.limelight.R
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.Switch as MiSwitch
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,7 +103,9 @@ fun MoonlightDialogSurface(
             .padding(horizontal = if (useMiuix) 12.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
+        if (useMiuix) {
+            MiCard(Modifier.widthIn(max = minOf(maxWidth, 420.dp)).fillMaxWidth(), cornerRadius = 32.dp, content = content)
+        } else Card(
             modifier = Modifier
                 .widthIn(max = maxWidth)
                 .fillMaxWidth(),
@@ -119,6 +124,10 @@ fun MoonlightGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (useMiuix) {
+        MiCard(modifier = modifier.fillMaxWidth(), content = content)
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -137,6 +146,11 @@ fun MoonlightActionRow(
     onClick: () -> Unit,
     showDivider: Boolean = true,
 ) {
+    if (useMiuix) {
+        ArrowPreference(title = title, summary = supportingText,
+            startAction = { MiGlyph(iconRes, modifier = Modifier.padding(end = 4.dp)) }, onClick = onClick)
+        return
+    }
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = supportingText?.let { value ->
@@ -212,6 +226,10 @@ fun MoonlightSwitch(
     enabled: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
+    if (useMiuix) {
+        MiSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = modifier)
+        return
+    }
     Switch(
         checked = checked,
         onCheckedChange = if (enabled && onCheckedChange != null) {

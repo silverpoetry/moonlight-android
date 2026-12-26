@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -13,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
+import com.limelight.ui.compose.theme.useMiuix
 
 /** Compact Material 3 surface for Windows-side session actions. */
 class GameFunctionFragment : ComposeGameMenuDialogFragment() {
@@ -91,11 +90,7 @@ class GameFunctionFragment : ComposeGameMenuDialogFragment() {
     ) {
         item {
             GameMenuSectionLabel(title)
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
+            GameMenuListCard {
                 Column {
                     actions.forEachIndexed { position, action ->
                         val label = stringResource(action.titleRes)
@@ -106,7 +101,7 @@ class GameFunctionFragment : ComposeGameMenuDialogFragment() {
                                 actionSelectionListener?.onActionSelected(label, action.index)
                             },
                         )
-                        if (position != actions.lastIndex) {
+                        if (!useMiuix && position != actions.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 44.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant,

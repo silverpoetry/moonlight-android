@@ -13,6 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -24,22 +28,30 @@ import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
+import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
-import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiItem
 
+internal val LocalPageActive = compositionLocalOf { true }
 internal val LocalBarInset = compositionLocalOf { 0.dp }
 internal val LocalBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
@@ -56,7 +68,10 @@ internal fun HomeNavigation(
     about: @Composable () -> Unit,
 ) {
     val style = checkNotNull(LocalInterfaceStore.current).current
-    val icons = listOf(R.drawable.ic_nav_hosts, R.drawable.ic_nav_settings, R.drawable.ic_nav_about)
+    val icons = if (style.miuix) remember {
+        listOf(MiuixIcons.Symbol.Computer, MiuixIcons.Symbol.Settings, MiuixIcons.Symbol.Info)
+            .map { it.toImageVector() }
+    } else listOf(R.drawable.ic_nav_hosts, R.drawable.ic_nav_settings, R.drawable.ic_nav_about)
         .map { ImageVector.vectorResource(it) }
     val titles = listOf(R.string.nav_hosts, R.string.settings_title, R.string.nav_about)
         .map { stringResource(it).trim() }
@@ -106,12 +121,28 @@ internal fun HomeNavigation(
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .pagerGestureOverride(pager, fling),
             ) { page ->
-                when (page) {
-                    0 -> hosts()
-                    1 -> settings()
-                    2 -> about()
+                CompositionLocalProvider(LocalPageActive provides (page == pager.currentPage)) {
+                    when (page) {
+                        0 -> hosts()
+                        1 -> settings()
+                        2 -> about()
+                    }
                 }
             }
+        }
+        // Blend scrolling rows into the bottom safe area. The glass capsule samples the
+        // original pager, so this band never re-blurs the capsule or its labels.
+        if (floating) {
+            val surface = MiuixTheme.colorScheme.surface
+            val fade = remember(surface) {
+                Brush.verticalGradient(0f to Color.Transparent, .45f to surface.copy(alpha = .24f),
+                    .76f to surface.copy(alpha = .70f), 1f to surface)
+            }
+            val band = if (backdrop != null) Modifier.progressiveTextureBlur(
+                backdrop = backdrop, shape = RectangleShape, gradient = ProgressiveBlur.Bottom, blurRadius = 24f,
+            ) else Modifier
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(inset + 8.dp)
+                .then(band).drawBehind { drawRect(fade) })
         }
         val selection = pager.targetPage
         AnimatedContent(

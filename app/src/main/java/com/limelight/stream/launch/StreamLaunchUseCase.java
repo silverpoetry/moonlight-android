@@ -94,6 +94,8 @@ public final class StreamLaunchUseCase {
         }
     }
 
+    public String lastHostId() { return recentSessions.lastHostId(); }
+
     public RecentStreamSession findRecentSession(String hostId) {
         return recentSessions.find(hostId);
     }

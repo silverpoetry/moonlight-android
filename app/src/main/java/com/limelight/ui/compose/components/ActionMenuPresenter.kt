@@ -1,14 +1,15 @@
 package com.limelight.ui.compose.components
 
-import android.app.Dialog
 import android.content.Context
 import android.view.Window
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,13 +26,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limelight.R
-import com.limelight.ui.compose.theme.useMiuix
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button as MiButton
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Lifecycle-bound action dialog used by host and app menus. */
 class ActionMenuPresenter(private val context: Context) {
@@ -41,8 +48,7 @@ class ActionMenuPresenter(private val context: Context) {
         val command: Runnable?,
     )
 
-    private var activeDialog: Dialog? = null
-    private var activeComposition: ComposeView? = null
+    private var activeDialog: PageModal? = null
 
     fun show(
         title: CharSequence,
@@ -51,6 +57,57 @@ class ActionMenuPresenter(private val context: Context) {
         onDismiss: Runnable? = null,
     ) {
         dismiss()
+        val page = PageOverlays.forPage(context)
+        if (page != null) {
+            val modal = page.present { panel, backdrop ->
+                GlassBottomSheet(
+                    show = panel.visible, title = title.toString().trim(),
+                    backdrop = backdrop, onDismissRequest = panel::dismiss, onDismissFinished = panel::finish,
+                    sheetMaxWidth = 480.dp,
+                ) { padding ->
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(padding)
+                        .padding(bottom = 12.dp).testTag("menu.actions"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        status?.let {
+                            MiText(it.toString().trim(), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary, style = MiuixTheme.textStyles.body2)
+                        }
+                        val destructive = actions.filter { it.iconRes == R.drawable.ic_m3_delete || it.iconRes == R.drawable.ic_m3_logout }
+                        Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (group in listOf(actions - destructive.toSet(), destructive)) {
+                                if (group.isEmpty()) continue
+                                GlassCard(Modifier.fillMaxWidth()) {
+                                    group.forEach { action ->
+                                        val color = if (action in destructive) MiuixTheme.colorScheme.error
+                                            else MiuixTheme.colorScheme.onBackground
+                                        BasicComponent(
+                                            title = action.label.toString().trim(),
+                                            titleColor = BasicComponentDefaults.titleColor(color),
+                                            startAction = if (action.iconRes == 0) null else {
+                                                { MiGlyph(action.iconRes, modifier = Modifier.padding(end = 6.dp), tint = color) }
+                                            },
+                                            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                                            onClick = {
+                                                if (panel.isShowing()) {
+                                                    panel.dismiss()
+                                                    action.command?.run()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        GlassDialogButton(onClick = panel::dismiss, modifier = Modifier.fillMaxWidth()) {
+                            MiText(context.getString(R.string.settings_cancel))
+                        }
+                    }
+                }
+            }
+            track(modal, onDismiss)
+            return
+        }
         val dialog = ComponentDialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val content = ComposeView(context).apply {
@@ -72,23 +129,22 @@ class ActionMenuPresenter(private val context: Context) {
                 }
             }
         }
-        activeDialog = dialog
-        activeComposition = content
         dialog.setContentView(content)
-        dialog.setOnDismissListener {
-            if (activeDialog === dialog) {
-                activeDialog = null
-                activeComposition = null
-            }
+        track(PageModal(dialog), onDismiss)
+        dialog.showWithMoonlightStyle()
+    }
+
+    private fun track(modal: PageModal, onDismiss: Runnable?) {
+        activeDialog = modal
+        modal.setOnDismissListener {
+            if (activeDialog === modal) activeDialog = null
             onDismiss?.run()
         }
-        dialog.showWithMoonlightStyle()
     }
 
     fun dismiss() {
         activeDialog?.dismiss()
         activeDialog = null
-        activeComposition = null
     }
 
     fun destroy() = dismiss()
@@ -101,32 +157,6 @@ class ActionMenuPresenter(private val context: Context) {
         onAction: (Action) -> Unit,
         onDismiss: () -> Unit,
     ) {
-        if (useMiuix) {
-            MoonlightDialogSurface(Modifier.padding(vertical = 16.dp), maxWidth = 480.dp) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                    BasicComponent(title = title.toString(), summary = status?.toString())
-                    Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                        actions.forEach { action ->
-                            BasicComponent(
-                                title = action.label.toString(),
-                                startAction = if (action.iconRes == 0) null else {
-                                    {
-                                        Icon(painterResource(action.iconRes), null,
-                                            Modifier.padding(end = 16.dp).size(23.dp),
-                                            tint = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                },
-                                onClick = { onAction(action) },
-                            )
-                        }
-                    }
-                    MiButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Text(context.getString(R.string.settings_cancel))
-                    }
-                }
-            }
-            return
-        }
         MoonlightDialogSurface(maxWidth = 480.dp) {
             Column(
                 modifier = Modifier.padding(vertical = 16.dp),

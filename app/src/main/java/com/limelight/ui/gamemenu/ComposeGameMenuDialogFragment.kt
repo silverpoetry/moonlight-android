@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -23,6 +24,8 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import com.limelight.R
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 /** Window/lifecycle shell for game-menu pages whose entire content is Compose. */
 abstract class ComposeGameMenuDialogFragment : DialogFragment() {
@@ -44,7 +47,10 @@ abstract class ComposeGameMenuDialogFragment : DialogFragment() {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             MoonlightThemeFromSettings {
-                DialogContent()
+                if (useMiuix) {
+                    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0)) { DialogContent() }
+                } else DialogContent()
             }
         }
     }

@@ -12,6 +12,7 @@ import java.util.Objects;
 public final class SharedPreferencesRecentStreamSessionRepository
         implements RecentStreamSessionRepository {
     private static final String PREFERENCES_NAME = "RecentSessions";
+    private static final String LAST_HOST = "lastHostId";
     private static final String APP_ID_SUFFIX = ".appId";
     private static final String APP_NAME_SUFFIX = ".appName";
     private static final String APP_HDR_SUFFIX = ".appHdr";
@@ -25,6 +26,16 @@ public final class SharedPreferencesRecentStreamSessionRepository
                 .getSharedPreferences(
                         PREFERENCES_NAME,
                         Context.MODE_PRIVATE);
+    }
+
+    @Override
+    public String lastHostId() {
+        try {
+            return preferences.getString(LAST_HOST, null);
+        }
+        catch (ClassCastException corruptEntry) {
+            return null;
+        }
     }
 
     @Override
@@ -62,6 +73,7 @@ public final class SharedPreferencesRecentStreamSessionRepository
         }
         Objects.requireNonNull(session, "session");
         preferences.edit()
+                .putString(LAST_HOST, hostId)
                 .putInt(
                         key(hostId, APP_ID_SUFFIX),
                         session.getAppId())

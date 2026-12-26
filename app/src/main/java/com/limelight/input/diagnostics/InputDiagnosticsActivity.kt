@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -29,9 +31,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.limelight.BaseActivity
 import com.limelight.R
+import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.utils.UiToast
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Presentation for local input-device diagnostics. */
 class InputDiagnosticsActivity : BaseActivity(),
@@ -150,6 +161,33 @@ private fun InputDiagnosticsScreen(
     onDeviceVibration: () -> Unit,
     onControllerVibration: () -> Unit,
 ) {
+    if (useMiuix) {
+        val scroll = rememberScrollState()
+        MiPage(stringResource(R.string.input_diagnostics_title), scroll.canScrollBackward, onBack, actions = {
+            GlassIconButton(onClick = onRefresh) {
+                MiGlyph(R.drawable.ic_m3_restart, description = stringResource(R.string.input_diagnostics_refresh))
+            }
+        }) { modifier, padding ->
+            Column(modifier.verticalScroll(scroll).padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiText(stringResource(R.string.input_diagnostics_subtitle), modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    MiCard {
+                        BasicComponent(title = stringResource(R.string.input_diagnostics_test_device_vibration),
+                            onClick = onDeviceVibration, startAction = { MiGlyph(R.drawable.ic_m3_vibration) })
+                        BasicComponent(title = stringResource(R.string.input_diagnostics_test_controller_vibration_format,
+                            controllerVibrationDevice), enabled = controllerVibrationAvailable, onClick = onControllerVibration,
+                            modifier = Modifier.testTag(CONTROLLER_VIBRATION_TEST_TAG),
+                            startAction = { MiGlyph(R.drawable.ic_m3_gamepad) })
+                    }
+                    DiagnosticSection(stringResource(R.string.input_diagnostics_devices), deviceSummary, DEVICE_SUMMARY_TEST_TAG)
+                    DiagnosticSection(stringResource(R.string.input_diagnostics_live_input), inputEventSummary, INPUT_SUMMARY_TEST_TAG)
+                    DiagnosticSection(stringResource(R.string.input_diagnostics_sensors), sensorSummary, SENSOR_SUMMARY_TEST_TAG)
+                }
+            }
+        }
+        return
+    }
     MoonlightScreen(
         title = stringResource(R.string.input_diagnostics_title),
         onBack = onBack,
@@ -227,6 +265,16 @@ private fun DiagnosticSection(
     summary: String,
     summaryTestTag: String,
 ) {
+    if (useMiuix) {
+        Column {
+            SmallTitle(title)
+            MiCard(Modifier.fillMaxWidth()) {
+                MiText(summary, modifier = Modifier.padding(16.dp).testTag(summaryTestTag),
+                    style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+            }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,

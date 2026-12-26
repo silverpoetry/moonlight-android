@@ -175,6 +175,7 @@ public final class AndroidStreamLaunchAdaptersTest {
         SharedPreferencesRecentStreamSessionRepository repository =
                 new SharedPreferencesRecentStreamSessionRepository(
                         context);
+        String previousHost = repository.lastHostId();
         try {
             repository.save(
                     hostId,
@@ -183,6 +184,7 @@ public final class AndroidStreamLaunchAdaptersTest {
                             7,
                             true));
 
+            assertEquals(hostId, repository.lastHostId());
             assertEquals(7, preferences.getInt(appIdKey, 0));
             assertEquals(
                     "Desktop",
@@ -201,6 +203,7 @@ public final class AndroidStreamLaunchAdaptersTest {
             preferences.edit()
                     .remove(appIdKey)
                     .remove(appNameKey)
+                    .putString("lastHostId", previousHost)
                     .remove(appHdrKey)
                     .commit();
         }

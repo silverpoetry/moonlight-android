@@ -10,6 +10,7 @@ import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import com.limelight.ui.compose.components.MoonlightDialogSurface
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Material 3 progress dialog retaining the existing cancellation contract. */
+/** Activity-owned progress dialog retaining the existing cancellation contract. */
 class SpinnerDialog private constructor(
     private val activity: Activity,
     private val title: String,
@@ -89,7 +97,24 @@ class SpinnerDialog private constructor(
             setContent {
                 MoonlightThemeFromSettings {
                     MoonlightDialogSurface(maxWidth = 480.dp) {
-                        Row(
+                        if (useMiuix) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 36.dp)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MiText(title, style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center)
+                                    MiText(messageText, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                }
+                                if (cancelCallback != null && cancelEnabled) {
+                                    GlassDialogButton(onClick = dialog::cancel, modifier = Modifier.fillMaxWidth()) {
+                                        MiText(activity.getString(android.R.string.cancel))
+                                    }
+                                }
+                            }
+                        } else Row(
                             modifier = Modifier.padding(24.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(18.dp),

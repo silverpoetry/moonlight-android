@@ -1,15 +1,18 @@
 package com.limelight.ui.compose.settings
 
 import android.app.Activity
-import android.app.Dialog
 import android.view.Window
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,6 +34,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -39,29 +43,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.settings.stream.CustomResolution
-import com.limelight.ui.compose.components.MoonlightDialogSurface
-import com.limelight.ui.compose.components.showWithMoonlightStyle
 import com.limelight.ui.compose.components.MiDialogButtons
-import com.limelight.ui.compose.theme.useMiuix
-import androidx.compose.foundation.layout.ColumnScope
+import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MoonlightDialogSurface
 import com.limelight.ui.compose.components.MoonlightStepSlider
+import com.limelight.ui.compose.components.PageModal
+import com.limelight.ui.compose.components.PageOverlays
+import com.limelight.ui.compose.components.showWithMoonlightStyle
+import com.limelight.ui.compose.components.windowSizeDp
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.IconButton as MiIconButton
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.*
+import top.yukonga.miuix.kmp.preference.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Creates lifecycle-safe Material 3 editors for settings values. */
-class MaterialSettingsDialogFactory(private val activity: Activity) {
+/** Creates lifecycle-bound editors for settings values. */
+class SettingsValueEditors(private val activity: Activity) {
     fun interface ListSelectionListener {
         fun onSelected(value: String)
     }
@@ -97,7 +119,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         values: Array<CharSequence>,
         currentValue: String,
         listener: ListSelectionListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         val haptics = LocalHapticFeedback.current
         SettingsDialogCard(title = title) {
             Column(
@@ -107,10 +129,17 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
             ) {
                 entries.indices.forEach { index ->
                     val value = values[index].toString()
-                    ListItem(
+                    if (useMiuix) {
+                        MiChoice(entries[index].toString(), value == currentValue, onClick = {
+                            if (dialog.isShowing()) {
+                                dialog.dismiss()
+                                listener.onSelected(value)
+                            }
+                        })
+                    } else ListItem(
                         headlineContent = { Text(entries[index].toString()) },
                         leadingContent = {
-                            ChoiceIndicator(value == currentValue)
+                            RadioButton(selected = value == currentValue, onClick = null)
                         },
                         colors = ListItemDefaults.colors(
                             containerColor = ComposeColor.Transparent,
@@ -138,9 +167,9 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         summaries: Array<CharSequence>,
         values: Array<String>,
         listener: MultiSelectionListener,
-    ): Dialog {
+    ): PageModal {
         require(entries.size == summaries.size && entries.size == values.size)
-        return showDialog { dialog ->
+        return showDialog(title) { dialog ->
             val haptics = LocalHapticFeedback.current
             val selected = remember(values) {
                 mutableStateListOf<String>().apply { addAll(values) }
@@ -153,7 +182,16 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                 ) {
                     entries.indices.forEach { index ->
                         val value = values[index]
-                        ListItem(
+                        if (useMiuix) {
+                            CheckboxPreference(
+                                title = entries[index].toString().trim(), summary = summaries[index].toString().trim(),
+                                checked = value in selected, checkboxLocation = CheckboxLocation.End,
+                                insideMargin = choiceSpacing,
+                                onCheckedChange = { checked ->
+                                    if (checked) selected.add(value) else selected.remove(value)
+                                },
+                            )
+                        } else ListItem(
                             headlineContent = {
                                 Text(entries[index].toString())
                             },
@@ -161,12 +199,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                                 Text(summaries[index].toString())
                             },
                             leadingContent = {
-                                if (useMiuix) {
-                                    top.yukonga.miuix.kmp.basic.Checkbox(
-                                        state = androidx.compose.ui.state.ToggleableState(selected.contains(value)),
-                                        onClick = null,
-                                    )
-                                } else Checkbox(checked = selected.contains(value), onCheckedChange = null)
+                                Checkbox(checked = selected.contains(value), onCheckedChange = null)
                             },
                             colors = ListItemDefaults.colors(
                                 containerColor = ComposeColor.Transparent,
@@ -232,7 +265,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         selectionListener: ListSelectionListener,
         addListener: TextSubmissionListener,
         removeListener: TextRemovalListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         val haptics = LocalHapticFeedback.current
         val options = remember(entries, values, customValues) {
             mutableStateListOf<ResolutionDialogEntry>().apply {
@@ -256,6 +289,10 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         var validationError by remember {
             mutableStateOf<CharSequence?>(null)
         }
+        var editing by remember { mutableStateOf(false) }
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focus = LocalFocusManager.current
+        val widthFocus = remember { FocusRequester() }
         val submitCustomResolution = {
             addCustomResolution(
                 widthInput,
@@ -265,23 +302,57 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                 onError = { validationError = it },
                 onAdded = {
                     selectedValue = it
+                    if (editing) {
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        dialog.dismiss()
+                    }
                     widthInput = ""
                     heightInput = ""
                 },
             )
         }
 
-        SettingsDialogCard(title = title) {
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false).heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+        SettingsDialogCard(title = title, scrollable = editing) {
+            if (useMiuix && !editing) {
+                val choices = rememberScrollState()
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 410.dp).verticalScroll(choices)) {
+                    options.forEach { option ->
+                        MiChoice(option.label, option.value == selectedValue,
+                            onClick = {
+                                if (dialog.isShowing()) {
+                                    dialog.dismiss()
+                                    selectionListener.onSelected(option.value)
+                                }
+                            },
+                            remove = if (!option.custom) null else { {
+                                removeListener.onRemoved(option.value)
+                                options.remove(option)
+                                if (selectedValue == option.value) selectedValue = fallbackValue
+                            } },
+                        )
+                    }
+                }
+                GlassDialogButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().testTag("resolution.custom")) {
+                    MiGlyph(R.drawable.ic_m3_add, size = 18.dp, tint = MiuixTheme.colorScheme.primary)
+                    MiText(activity.getString(R.string.settings_custom_resolution_add), Modifier.padding(start = 6.dp),
+                        style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.primary)
+                }
+                return@SettingsDialogCard
+            }
+            if (useMiuix) {
+                LaunchedEffect(widthFocus) {
+                    widthFocus.requestFocus()
+                    keyboard?.show()
+                }
+            } else Column(
+                modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
             ) {
                 options.forEach { option ->
                     ListItem(
                         headlineContent = { Text(option.label) },
                         leadingContent = {
-                            ChoiceIndicator(option.value == selectedValue)
+                            RadioButton(selected = option.value == selectedValue, onClick = null)
                         },
                         trailingContent = if (option.custom) {
                             {
@@ -324,13 +395,13 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                     )
                 }
             }
-            HorizontalDivider()
+            if (!useMiuix) HorizontalDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                EditorField(
                     value = widthInput,
                     onValueChange = { candidate ->
                         if (candidate.length <= 5 && candidate.all(Char::isDigit)) {
@@ -338,14 +409,8 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                             validationError = null
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                    label = {
-                        Text(
-                            activity.getString(
-                                R.string.settings_custom_resolution_width,
-                            ),
-                        )
-                    },
+                    modifier = Modifier.weight(1f).focusRequester(widthFocus).testTag("resolution.width"),
+                    label = activity.getString(R.string.settings_custom_resolution_width),
                     singleLine = true,
                     isError = validationError != null,
                     keyboardOptions = KeyboardOptions(
@@ -359,7 +424,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Normal,
                 )
-                OutlinedTextField(
+                EditorField(
                     value = heightInput,
                     onValueChange = { candidate ->
                         if (candidate.length <= 5 && candidate.all(Char::isDigit)) {
@@ -367,14 +432,8 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                             validationError = null
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                    label = {
-                        Text(
-                            activity.getString(
-                                R.string.settings_custom_resolution_height,
-                            ),
-                        )
-                    },
+                    modifier = Modifier.weight(1f).testTag("resolution.height"),
+                    label = activity.getString(R.string.settings_custom_resolution_height),
                     singleLine = true,
                     isError = validationError != null,
                     keyboardOptions = KeyboardOptions(
@@ -393,7 +452,18 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Button(
+            if (useMiuix) {
+                MiDialogButtons(
+                    onCancel = {
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        editing = false
+                        validationError = null
+                    },
+                    onConfirm = submitCustomResolution,
+                    enabled = widthInput.isNotBlank() && heightInput.isNotBlank(),
+                )
+            } else Button(
                 onClick = submitCustomResolution,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -421,21 +491,18 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         formatter: IntegerFormatter,
         normalizer: IntegerNormalizer,
         listener: IntegerSelectionListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         var value by remember(currentValue) {
             mutableIntStateOf(normalizer.normalize(currentValue))
         }
-        SettingsDialogCard(title = title) {
+        SettingsDialogCard(title = title, scrollable = true) {
             message?.takeIf { it.isNotEmpty() }?.let {
                 Text(
                     text = it.toString(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = formatter.format(value).toString(),
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            EditorValue(formatter.format(value).toString())
             MoonlightStepSlider(
                 value = value.toFloat(),
                 onValueChange = { candidate ->
@@ -461,17 +528,14 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         values: Array<CharSequence>,
         currentValue: String,
         listener: ListSelectionListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         val initialIndex = values.indexOfFirst { it.toString() == currentValue }
             .coerceAtLeast(0)
         var selectedIndex by remember(currentValue, values.size) {
             mutableIntStateOf(initialIndex)
         }
-        SettingsDialogCard(title = title) {
-            Text(
-                text = entries.getOrNull(selectedIndex)?.toString().orEmpty(),
-                style = MaterialTheme.typography.headlineMedium,
-            )
+        SettingsDialogCard(title = title, scrollable = true) {
+            EditorValue(entries.getOrNull(selectedIndex)?.toString().orEmpty())
             MoonlightStepSlider(
                 value = selectedIndex.toFloat(),
                 onValueChange = { it.roundToInt().coerceIn(entries.indices) .toFloat() },
@@ -495,7 +559,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         values: Array<CharSequence>,
         currentValue: String,
         listener: ListSelectionListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         var selectedIndex by remember(currentValue, values.size) {
             mutableIntStateOf(
                 values.indexOfFirst { it.toString() == currentValue }
@@ -504,7 +568,13 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         }
         val haptics = LocalHapticFeedback.current
         SettingsDialogCard(title = title) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            if (useMiuix) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    entries.forEachIndexed { index, entry ->
+                        MiChoice(entry.toString(), selectedIndex == index, onClick = { selectedIndex = index })
+                    }
+                }
+            } else SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
                     SegmentedButton(
                         selected = selectedIndex == index,
@@ -541,7 +611,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         decimal: Boolean,
         maxLength: Int,
         listener: TextSubmissionListener,
-    ): Dialog = showDialog { dialog ->
+    ): PageModal = showDialog(title) { dialog ->
         var value by remember(currentValue) { mutableStateOf(currentValue) }
         var validationError by remember {
             mutableStateOf<CharSequence?>(null)
@@ -552,14 +622,14 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                 dialog.dismiss()
             }
         }
-        SettingsDialogCard(title = title) {
+        SettingsDialogCard(title = title, scrollable = true) {
             message?.takeIf { it.isNotEmpty() }?.let {
                 Text(
                     text = it.toString(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedTextField(
+            EditorField(
                 value = value,
                 onValueChange = { candidate ->
                     if (maxLength <= 0 || candidate.length <= maxLength) {
@@ -570,9 +640,7 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 isError = validationError != null,
-                supportingText = validationError?.let { error ->
-                    { Text(error.toString()) }
-                },
+                error = validationError?.toString(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (decimal) {
                         KeyboardType.Decimal
@@ -590,22 +658,33 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
         }
     }
 
-    private fun showDialog(content: @Composable (Dialog) -> Unit): Dialog {
-        val dialog = ComponentDialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val composeView = ComposeView(activity).apply {
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnDetachedFromWindow,
-            )
-            setContent {
-                MoonlightThemeFromSettings {
-                    content(dialog)
+    private fun showDialog(title: CharSequence, content: @Composable (PageModal) -> Unit): PageModal {
+        val page = PageOverlays.forPage(activity)
+        if (page != null) {
+            return page.present { modal, backdrop ->
+                val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+                val tight = keyboard > 0.dp && windowSizeDp().height - keyboard < 240.dp
+                val caption = title.toString().trim()
+                GlassDialog(
+                    modifier = Modifier.semantics { paneTitle = caption },
+                    title = if (tight) null else caption, show = modal.visible, backdrop = backdrop,
+                    onDismissRequest = modal::dismiss, onDismissFinished = modal::finish,
+                    insideMargin = if (tight) DpSize(16.dp, 8.dp) else DpSize(20.dp, 20.dp),
+                ) {
+                    content(modal)
                 }
             }
         }
+        val dialog = ComponentDialog(activity)
+        val modal = PageModal(dialog)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val composeView = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { MoonlightThemeFromSettings { content(modal) } }
+        }
         dialog.setContentView(composeView)
         dialog.showWithMoonlightStyle()
-        return dialog
+        return modal
     }
 
     private fun addCustomResolution(
@@ -647,32 +726,66 @@ class MaterialSettingsDialogFactory(private val activity: Activity) {
     @Composable
     private fun SettingsDialogCard(
         title: CharSequence,
+        scrollable: Boolean = false,
         content: @Composable ColumnScope.() -> Unit,
     ) {
-        MoonlightDialogSurface(
-            modifier = Modifier.padding(vertical = if (useMiuix) 16.dp else 0.dp),
-            maxWidth = 520.dp,
-        ) {
+        if (useMiuix) {
             Column(
-                modifier = Modifier.padding(if (useMiuix) 18.dp else 24.dp),
-                verticalArrangement = Arrangement.spacedBy(if (useMiuix) 12.dp else 18.dp),
-            ) {
-                Text(
-                    text = title.toString(),
-                    style = if (useMiuix) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                )
+                modifier = Modifier.fillMaxWidth().testTag("settings.editor")
+                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
+            )
+        } else MoonlightDialogSurface(maxWidth = 520.dp) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(title.toString(), style = MaterialTheme.typography.headlineSmall)
                 content()
             }
         }
     }
 
     @Composable
-    private fun ChoiceIndicator(selected: Boolean) {
+    private fun EditorValue(value: String) {
+        if (useMiuix) MiText(value, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.primary)
+        else Text(value, style = MaterialTheme.typography.headlineMedium)
+    }
+
+    private val choiceSpacing = PaddingValues(horizontal = 4.dp, vertical = 14.dp)
+
+    @Composable
+    private fun MiChoice(label: String, selected: Boolean, onClick: () -> Unit, remove: (() -> Unit)? = null) {
+        RadioButtonPreference(
+            title = label.trim(), selected = selected, onClick = onClick,
+            radioButtonLocation = RadioButtonLocation.End, insideMargin = choiceSpacing,
+            endActions = if (remove == null) null else { {
+                MiIconButton(onClick = remove) {
+                    MiGlyph(R.drawable.ic_m3_delete, size = 20.dp, tint = MiuixTheme.colorScheme.error,
+                        description = activity.getString(R.string.settings_custom_resolution_remove))
+                }
+            } },
+        )
+    }
+
+    @Composable
+    private fun EditorField(
+        value: String, onValueChange: (String) -> Unit, modifier: Modifier, isError: Boolean,
+        keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions = KeyboardActions.Default,
+        label: String = "", error: String? = null, singleLine: Boolean = true,
+    ) {
         if (useMiuix) {
-            top.yukonga.miuix.kmp.basic.RadioButton(selected, onClick = null)
-        } else {
-            RadioButton(selected, onClick = null)
-        }
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlassTextField(value, onValueChange, modifier = Modifier.fillMaxWidth(),
+                    label = label, useLabelAsPlaceholder = true,
+                    colors = GlassTextFieldDefaults.textFieldColors(
+                        borderColor = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
+                    ),
+                    singleLine = singleLine, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions)
+                if (error != null) MiText(error, color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.body2)
+            }
+        } else OutlinedTextField(value, onValueChange, modifier,
+            label = if (label.isBlank()) null else { { Text(label) } }, singleLine = singleLine, isError = isError,
+            supportingText = error?.let { { Text(it) } }, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions)
     }
 
     @Composable

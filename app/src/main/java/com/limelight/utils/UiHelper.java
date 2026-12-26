@@ -23,6 +23,7 @@ import android.view.WindowManager;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
+import com.limelight.ui.compose.components.PageOverlays;
 import com.limelight.settings.android.AndroidStreamUiSettingsLoader;
 
 import java.util.Locale;
@@ -390,6 +391,9 @@ public class UiHelper {
     }
 
     public static void displayQuitConfirmationDialog(Activity parent, final Runnable onYes, final Runnable onNo) {
+        if (PageOverlays.confirm(parent, parent.getString(R.string.applist_menu_quit),
+                parent.getString(R.string.applist_quit_confirmation),
+                parent.getString(R.string.applist_menu_quit), onYes, onNo)) return;
         DialogInterface.OnClickListener dialogClickListener = new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
@@ -421,6 +425,9 @@ public class UiHelper {
             CharSequence hostName,
             final Runnable onYes,
             final Runnable onNo) {
+        if (PageOverlays.confirm(parent, hostName.toString(),
+                parent.getString(R.string.delete_pc_msg),
+                parent.getString(R.string.pcview_menu_delete_pc), onYes, onNo)) return;
         DialogInterface.OnClickListener dialogClickListener = new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {

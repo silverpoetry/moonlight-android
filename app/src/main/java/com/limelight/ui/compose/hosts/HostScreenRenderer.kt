@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,18 +42,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.limelight.MoonlightAboutPage
 import com.limelight.R
-import androidx.compose.runtime.remember
 import com.limelight.computers.model.HostConnectionState
 import com.limelight.computers.model.HostRuntimeSnapshot
-import com.limelight.ui.compose.components.MoonlightScreen
-import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
-
 import com.limelight.preferences.SettingsCoordinator
 import com.limelight.ui.compose.components.HomeNavigation
+import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightPageRoot
+import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
-import com.limelight.MoonlightAboutPage
 
 /** Host browser. Host discovery and operations stay in PcView. */
 class HostScreenRenderer(
@@ -73,6 +72,7 @@ class HostScreenRenderer(
         val hosts: List<HostRuntimeSnapshot>,
         val showEmptyState: Boolean,
         val hostsWithRecentStreams: Set<String>,
+        val lastHostId: String? = null,
     )
 
     private var state: State by mutableStateOf(
@@ -114,11 +114,13 @@ class HostScreenRenderer(
         hosts: List<HostRuntimeSnapshot>,
         showEmptyState: Boolean,
         hostsWithRecentStreams: Set<String>,
+        lastHostId: String?,
     ) {
         state = state.copy(
             hosts = hosts.toList(),
             showEmptyState = showEmptyState,
             hostsWithRecentStreams = hostsWithRecentStreams.toSet(),
+            lastHostId = lastHostId,
         )
     }
 
@@ -133,7 +135,7 @@ class HostScreenRenderer(
         if (useMiuix) {
             MiuixHosts(
                 state.title, state.hosts, state.showEmptyState, state.hostsWithRecentStreams,
-                listener, ::primaryActionText, ::statusText,
+                listener, ::primaryActionText, ::statusText, state.lastHostId,
             )
             return
         }

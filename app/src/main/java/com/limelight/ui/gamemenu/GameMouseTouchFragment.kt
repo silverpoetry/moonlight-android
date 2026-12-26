@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
+import com.limelight.ui.compose.theme.useMiuix
 
 /** Pointer controls that can be applied without reconnecting the stream. */
 class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
@@ -70,11 +69,7 @@ class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
         selectedMode: Int,
         onModeSelected: (Int) -> Unit,
     ) {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        ) {
+        GameMenuListCard {
             androidx.compose.foundation.layout.Column {
                 indices.forEachIndexed { position, mode ->
                     GameMenuSelectableRow(
@@ -83,7 +78,7 @@ class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
                         selected = selectedMode == mode,
                         onClick = { onModeSelected(mode) },
                     )
-                    if (position != indices.count() - 1) {
+                    if (!useMiuix && position != indices.count() - 1) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 56.dp),
                             color = MaterialTheme.colorScheme.outlineVariant,

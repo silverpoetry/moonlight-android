@@ -38,9 +38,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.shortcuts.GameMenuShortcutIds
+import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.gamemenu.bean.GameMenuQuickBean
 import com.limelight.utils.UiToast
 import com.limelight.virtualcontrols.layout.VirtualControlElementIds
+import top.yukonga.miuix.kmp.basic.Button as MiButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiButtonDefaults
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compose shortcut and virtual-control element editor. */
 class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
@@ -107,7 +114,11 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                     .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                if (useMiuix) GlassTextField(
+                    value = name, onValueChange = { if (it.length <= 24) name = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = getString(R.string.keyboard_key_name),
+                ) else OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 24) name = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -129,7 +140,9 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                if (useMiuix) TabRow(
+                    tabs.map { getString(it) }, selectedTab, { selectedTab = it }, Modifier.fillMaxWidth(),
+                ) else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     tabs.forEachIndexed { index, labelRes ->
                         SegmentedButton(
                             selected = selectedTab == index,
@@ -183,7 +196,13 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(keys, key = { it.code }) { key ->
-                Surface(
+                if (useMiuix) {
+                    MiButton(onClick = { onSelected(key.code, key.label) }, minWidth = 0.dp, minHeight = 42.dp,
+                        cornerRadius = 12.dp, insideMargin = PaddingValues(2.dp),
+                        colors = MiButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.surfaceContainer)) {
+                        MiText(key.label, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center)
+                    }
+                } else Surface(
                     modifier = Modifier
                         .height(38.dp)
                         .clickable { onSelected(key.code, key.label) },

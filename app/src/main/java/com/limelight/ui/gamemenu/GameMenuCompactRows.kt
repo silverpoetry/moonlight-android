@@ -3,6 +3,7 @@ package com.limelight.ui.gamemenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -24,13 +25,26 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
+import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.RadioButtonLocation
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /** Shared compact information hierarchy for in-stream secondary pages. */
 @Composable
 internal fun GameMenuSectionLabel(text: String) {
+    if (useMiuix) {
+        SmallTitle(text, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp))
+        return
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -46,6 +60,11 @@ internal fun GameMenuSelectableRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    if (useMiuix) {
+        RadioButtonPreference(title, selected, onClick, summary = summary.takeIf { it.isNotBlank() },
+            radioButtonLocation = RadioButtonLocation.End, insideMargin = PanelInsets)
+        return
+    }
     val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
@@ -93,6 +112,11 @@ internal fun GameMenuActionRow(
     summary: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    if (useMiuix) {
+        BasicComponent(title = title, summary = summary, onClick = onClick, insideMargin = PanelInsets,
+            startAction = { MiGlyph(iconRes, modifier = Modifier.padding(end = 4.dp)) }, endActions = trailing)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -128,6 +152,18 @@ internal fun GameMenuActionRow(
     }
 }
 
+private val PanelInsets = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+
+@Composable
+internal fun GameMenuListCard(content: @Composable ColumnScope.() -> Unit) {
+    if (useMiuix) {
+        MiCard(Modifier.fillMaxWidth(), content = content)
+    } else {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            content = content)
+    }
+}
+
 /** Shared compact card hierarchy for live controls in the stream side panel. */
 @Composable
 internal fun GameMenuControlGroup(
@@ -136,11 +172,7 @@ internal fun GameMenuControlGroup(
 ) {
     Column {
         GameMenuSectionLabel(title)
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        ) {
+        GameMenuListCard {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 content = content,
@@ -159,6 +191,17 @@ internal fun GameMenuSliderRow(
     suffix: String = "",
     onValueChange: (Int) -> Unit,
 ) {
+    if (useMiuix) {
+        SliderPreference(
+            value = value.toFloat(), valueRange = minimum.toFloat()..maximum.toFloat(),
+            title = label, valueText = "$value$suffix", insideMargin = PaddingValues(vertical = 10.dp),
+            onValueChange = { raw ->
+                val next = raw.roundToInt().coerceIn(minimum, maximum)
+                if (next != value) onValueChange(next)
+            },
+        )
+        return
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -194,6 +237,11 @@ internal fun GameMenuSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    if (useMiuix) {
+        SwitchPreference(title = label, checked = checked, onCheckedChange = onCheckedChange,
+            insideMargin = PaddingValues(vertical = 10.dp))
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -41,23 +41,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.limelight.R
 import com.limelight.settings.ui.GameMenuCardLayout
+import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Text as MiText
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compose presentation shell for the in-stream command menu. */
 internal class GameMenuComposeRenderer(
@@ -182,7 +187,9 @@ internal class GameMenuComposeRenderer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    if (useMiuix) MiText(stringResource(R.string.game_menu_title),
+                        style = MiuixTheme.textStyles.title3)
+                    else Text(
                         text = stringResource(R.string.game_menu_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -229,7 +236,9 @@ internal class GameMenuComposeRenderer(
                     },
                     modifier = Modifier.size(40.dp),
                 ) {
-                    Icon(
+                    if (useMiuix) MiGlyph(if (editing) R.drawable.ic_m3_check else R.drawable.ic_m3_edit,
+                        description = stringResource(R.string.game_menu_customize))
+                    else Icon(
                         painter = painterResource(
                             if (editing) R.drawable.ic_m3_check
                             else R.drawable.ic_m3_edit,
@@ -259,7 +268,8 @@ internal class GameMenuComposeRenderer(
                 )
             }
 
-            Text(
+            if (useMiuix) GameMenuSectionLabel(stringResource(R.string.game_menu_input_controls_title))
+            else Text(
                 text = stringResource(R.string.game_menu_input_controls_title),
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -461,14 +471,19 @@ internal class GameMenuComposeRenderer(
                             } else null,
                         ),
                     shape = CircleShape,
-                    color = if (active && !editing) {
+                    color = if (useMiuix) {
+                        if (active && !editing) MiuixTheme.colorScheme.tertiaryContainer
+                        else MiuixTheme.colorScheme.surfaceContainer
+                    } else if (active && !editing) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHighest
                     },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
+                        if (useMiuix) MiGlyph(card.iconRes, description = card.contentDescription,
+                            tint = if (active && !editing) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+                        else Icon(
                             painter = painterResource(card.iconRes),
                             contentDescription = card.contentDescription,
                             tint = if (active && !editing) {
@@ -576,6 +591,16 @@ internal class GameMenuComposeRenderer(
 
     @Composable
     private fun NavigationGroup(entries: List<NavigationEntry>) {
+        if (useMiuix) {
+            GameMenuListCard {
+                entries.forEach { entry ->
+                    ArrowPreference(title = stringResource(entry.titleRes),
+                        startAction = { MiGlyph(entry.iconRes, modifier = Modifier.padding(end = 4.dp)) },
+                        onClick = { listener?.onActionRequested(entry.viewId, null, false) })
+                }
+            }
+            return
+        }
         Card(
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(

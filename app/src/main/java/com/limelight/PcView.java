@@ -571,6 +571,7 @@ public class PcView extends BaseActivity {
         settings.onResume();
         if (streamLauncher != null) {
             streamLauncher.onOwnerResumed();
+            refreshHostScreen();
         }
 
         // Display a decoder crash notification if we've returned after a crash
@@ -1182,7 +1183,7 @@ public class PcView extends BaseActivity {
                     action.runnable));
         }
         actionMenuPresenter.show(
-                snapshot.getRecord().getIdentity().getAdvertisedName(),
+                snapshot.getRecord().getIdentity().getDisplayName(),
                 getText(hostStatusResource(snapshot.getConnectionState()
                         .getReachability())),
                 presentedActions,
@@ -1459,7 +1460,8 @@ public class PcView extends BaseActivity {
         hostScreenRenderer.updateHosts(
                 hosts,
                 showEmptyState,
-                hostsWithRecentStreams);
+                hostsWithRecentStreams,
+                streamLauncher == null ? null : streamLauncher.lastHostId());
     }
 
     public static final class ComputerObject {

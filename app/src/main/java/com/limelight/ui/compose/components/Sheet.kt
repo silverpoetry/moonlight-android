@@ -5,17 +5,18 @@ import android.view.Gravity
 import android.view.ViewGroup
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import com.limelight.R
 import com.limelight.settings.android.InterfaceStyleStore
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Keep the Activity-owned dialog lifecycle and use a bottom sheet on compact displays. */
 internal fun ComponentDialog.showWithMoonlightStyle() {
@@ -40,14 +41,18 @@ internal fun MiDialogButtons(
     confirmText: String = stringResource(R.string.settings_ok),
     enabled: Boolean = true,
     canCancel: Boolean = true,
+    cancelText: String = stringResource(R.string.settings_cancel),
+    destructive: Boolean = false,
 ) {
+    val inset = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onCancel, enabled = canCancel, modifier = Modifier.weight(1f), minWidth = 0.dp) {
-            Text(stringResource(R.string.settings_cancel), color = MaterialTheme.colorScheme.onSurface)
+        GlassDialogButton(onClick = onCancel, enabled = canCancel, modifier = Modifier.weight(1f), insideMargin = inset) {
+            Text(cancelText, style = MiuixTheme.textStyles.button, textAlign = TextAlign.Center)
         }
-        Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(1f), minWidth = 0.dp,
-            colors = ButtonDefaults.buttonColorsPrimary()) {
-            Text(confirmText, color = MaterialTheme.colorScheme.onPrimary)
+        GlassDialogButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(1f),
+            insideMargin = inset, role = if (destructive) GlassDialogButtonRole.Destructive else GlassDialogButtonRole.Normal) {
+            Text(confirmText, style = MiuixTheme.textStyles.button, textAlign = TextAlign.Center,
+                color = if (enabled && !destructive) MiuixTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
         }
     }
 }

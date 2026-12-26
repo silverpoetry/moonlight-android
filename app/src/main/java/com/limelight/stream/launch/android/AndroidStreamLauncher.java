@@ -238,6 +238,8 @@ public final class AndroidStreamLauncher {
         return mapped;
     }
 
+    public String lastHostId() { return useCase.lastHostId(); }
+
     public RecentStreamSession findRecentSession(String hostId) {
         return useCase.findRecentSession(hostId);
     }

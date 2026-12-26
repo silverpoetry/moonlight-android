@@ -163,14 +163,14 @@
 
     <!-- Preferences -->
     <string name="title_resolution_list">Video resolution</string>
-    <string name="summary_resolution_list">Increase to improve image clarity. Decrease for better performance on lower end devices and slower networks.</string>
+    <string name="summary_resolution_list">Lower the resolution on slower connections.</string>
     <string name="title_resolution_aspect_ratio">Preset aspect ratio</string>
-    <string name="summary_resolution_aspect_ratio">Choose how preset resolutions calculate height. 16:9 keeps the standard preset height; Native matches this device\'s display aspect ratio.</string>
+    <string name="summary_resolution_aspect_ratio">Choose Native to match the screen shape of this device.</string>
     <string name="text_native_res_dialog">Native resolution and/or FPS may not be supported by the streaming server. You will probably need to configure a matching custom display mode for the host PC manually.\n\nIf you choose to create a custom resolution in NVIDIA Control Panel to match your screen settings, please ensure you have read and understood NVIDIA\'s warning regarding possible monitor damage, PC instability, and other potential problems.\n\nWe are not responsible for any problems resulting from creating a custom resolution on your PC.\n\nIt may be that your monitor does not support a necessary display configuration. If so, you may try to set up a virtual monitor. Finally, if your device or host PC does not support streaming at a specific resolution or refresh rate, you\'re out of luck unfortunately.</string>
     <string name="title_fps_list">Video frame rate</string>
-    <string name="summary_fps_list">Increase for a smoother video stream. Decrease for better performance on lower end devices.</string>
+    <string name="summary_fps_list">Higher frame rates make motion smoother.</string>
     <string name="title_seekbar_bitrate">Video bitrate</string>
-    <string name="summary_seekbar_bitrate">Increase for better image quality. Decrease to improve performance on slower connections.</string>
+    <string name="summary_seekbar_bitrate">Higher bitrates improve quality and use more bandwidth.</string>
     <string name="suffix_seekbar_bitrate_mbps">Mbps</string>
     <string name="title_checkbox_stretch_video">Stretch video to full-screen</string>
     <string name="resolution_prefix_native">Native</string>
@@ -688,8 +688,8 @@
     <string name="screen_gravity_bottom_end">Bottom end</string>
     <string name="keyboard_enter">Enter</string>
     <string name="keyboard_space">Space</string>
-    <string name="settings_title_bitrate_override">Override video bitrate</string>
-    <string name="settings_summary_bitrate_override">Enter a bitrate in Mbps when the slider is not precise enough. Values beyond the slider range still apply while streaming.</string>
+    <string name="settings_title_bitrate_override">Enter bitrate manually</string>
+    <string name="settings_summary_bitrate_override">Enter Mbps, even beyond the slider range.</string>
     <string name="settings_dialog_bitrate_override_title">Enter video bitrate (Mbps)</string>
     <string name="settings_dialog_bitrate_override_message">Integers or one decimal place are supported.</string>
     <string name="settings_title_portrait_display_mode">Portrait display mode</string>
@@ -945,8 +945,19 @@
     <string name="interface_style">Interface style</string>
     <string name="floating_navigation">Floating navigation bar</string>
     <string name="navigation_blur">Glass blur</string>
-    <string name="navigation_blur_summary">Blur content behind the navigation bar and menus</string>
+    <string name="navigation_blur_summary">Blur content behind headers, navigation and menus</string>
     <string name="nav_appearance">Appearance</string>
     <string name="nav_about">About</string>
     <string name="host_no_route">No address available</string>
+    <string name="hosts_last_used">Last used</string>
+    <string name="host_pair_short">Pair</string>
+    <string name="host_unpaired">Not paired</string>
+    <string name="host_running">App running</string>
+    <string name="app_hidden_label">Hidden</string>
+    <string name="app_empty">No apps available</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_no_match">No matching apps</string>
+    <string name="add_host_address">IP address or host name</string>
+    <string name="host_add_help">Enter the address of the PC running the streaming service. You can include a port.</string>
+    <string name="host_example">Example: %1$s</string>
 </resources>
