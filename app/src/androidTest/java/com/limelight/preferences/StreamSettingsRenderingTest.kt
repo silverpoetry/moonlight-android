@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -35,6 +36,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,6 +44,29 @@ import org.junit.Test
 class StreamSettingsRenderingTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<StreamSettings>()
+
+    @Test
+    fun recreatedSettingsRestoresScrolledContentBelowCompactTitle() {
+        val wide = hasSectionRail()
+        val paneTag = if (wide) SettingsScreenRenderer.RAIL_TEST_TAG else SettingsScreenRenderer.ROOT_TEST_TAG
+        val list = composeRule.onNodeWithTag(paneTag)
+        fun headerHeight() = composeRule.onAllNodesWithTag("mi.topBar")
+            .fetchSemanticsNodes().minBy { it.boundsInRoot.left }.boundsInRoot.height
+        val anchor = composeRule.onNodeWithTag(SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX +
+            if (wide) "section_gamepad" else "section_video_display")
+        fun position() = anchor.fetchSemanticsNode().positionInRoot.y
+        val expanded = headerHeight()
+        list.performScrollToIndex(if (wide) 3 else 2)
+        val indexBefore = position()
+        val compact = headerHeight()
+        assertTrue("the test must have scrolled",
+            list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f)
+        assertTrue("content moved but the title stayed expanded", compact < expanded)
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+        assertEquals(compact, headerHeight(), 1f)
+        assertEquals("the same category must return to the same Y", indexBefore, position(), 1f)
+    }
 
     @Test
     fun settingsActivityRendersThemedContent() {
@@ -108,7 +133,7 @@ class StreamSettingsRenderingTest {
         val section = SettingsRegistry.load(composeRule.activity).first()
         val sectionTag = SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX + section.key
 
-        if (SettingsScreenRenderer(composeRule.activity, null).willUseWideLayout()) {
+        if (hasSectionRail()) {
             composeRule.onNodeWithTag(sectionTag)
                 .performScrollTo()
                 .performClick()
@@ -147,6 +172,9 @@ class StreamSettingsRenderingTest {
         composeRule.waitForIdle()
         assertFalse(composeRule.activity.isFinishing)
     }
+
+    private fun hasSectionRail() =
+        composeRule.onAllNodesWithTag(SettingsScreenRenderer.RAIL_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun cancelCustomResolutionReturnsToPresetsAndClosesWithoutLeavingSettings() {

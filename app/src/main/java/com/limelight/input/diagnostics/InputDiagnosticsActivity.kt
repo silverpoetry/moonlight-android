@@ -163,7 +163,7 @@ private fun InputDiagnosticsScreen(
 ) {
     if (useMiuix) {
         val scroll = rememberScrollState()
-        MiPage(stringResource(R.string.input_diagnostics_title), scroll.canScrollBackward, onBack, actions = {
+        MiPage(stringResource(R.string.input_diagnostics_title), scroll, onBack, actions = {
             GlassIconButton(onClick = onRefresh) {
                 MiGlyph(R.drawable.ic_m3_restart, description = stringResource(R.string.input_diagnostics_refresh))
             }

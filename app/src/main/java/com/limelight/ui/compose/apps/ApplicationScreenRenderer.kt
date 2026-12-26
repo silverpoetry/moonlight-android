@@ -343,14 +343,15 @@ class ApplicationScreenRenderer(
         val search = state.apps.size > 6 || query.isNotEmpty()
         val matches = state.apps.filter { it.app.appName.contains(query.trim(), ignoreCase = true) }
         val columns = if (windowSizeDp().width >= 720.dp) GridCells.Adaptive(318.dp) else GridCells.Fixed(1)
-        MiPage(state.title, grid.canScrollBackward, { listener?.onBackRequested() }, actions = {
+        val showGrid = !state.offline && !state.loading && state.apps.isNotEmpty()
+        MiPage(state.title, grid.takeIf { showGrid }, { listener?.onBackRequested() }, actions = {
             GlassIconButton(onClick = { listener?.onRefreshRequested() }) {
                 MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 24.dp),
                     stringResource(R.string.applist_refresh_msg))
             }
         }) { modifier, padding ->
             when {
-                state.offline || state.loading || state.apps.isEmpty() -> {
+                !showGrid -> {
                     Column(modifier.padding(padding), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
                         if (state.loading && !state.offline) InfiniteProgressIndicator()

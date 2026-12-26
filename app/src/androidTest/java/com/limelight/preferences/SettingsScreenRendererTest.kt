@@ -1,6 +1,13 @@
 package com.limelight.preferences
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
@@ -9,13 +16,79 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import com.limelight.settings.android.InterfaceStyle
+import com.limelight.settings.android.InterfaceStyleStore
+import com.limelight.ui.compose.theme.MoonlightPageRoot
+import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 /** Tests the real Compose presentation and its listener lifecycle. */
 class SettingsScreenRendererTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun returningFromWideLayoutAndMaterialKeepsTheCompactListAndTitleTogether() {
+        val renderer = SettingsScreenRenderer(composeRule.activity, null)
+        val store = InterfaceStyleStore(composeRule.activity)
+        val original = store.current
+        val wide = mutableStateOf(false)
+        val settings = SettingsScreenStateFactory.create(
+            SettingsRegistry.load(composeRule.activity).also { SettingsScreenModel(it).linkDependencyDefaults() },
+            object : SettingsValueReader {
+                override fun getBoolean(item: SettingsItem) = false
+                override fun getInt(item: SettingsItem) = 0
+                override fun getString(item: SettingsItem) = ""
+                override fun getText(item: SettingsItem) = ""
+            }, "Open",
+        )
+        try {
+            composeRule.runOnUiThread {
+                store.update(InterfaceStyle())
+                renderer.setContent(settings, SettingsScreenRenderer.FEATURED_SECTION_INDEX, "720p")
+            }
+            composeRule.setContent {
+                val window = LocalWindowInfo.current
+                val width = with(LocalDensity.current) { (if (wide.value) 960.dp else 390.dp).roundToPx() }
+                val size = IntSize(width, window.containerSize.height)
+                val resized = object : WindowInfo by window {
+                    override val containerSize = size
+                }
+                CompositionLocalProvider(LocalWindowInfo provides resized) {
+                    MoonlightThemeFromSettings { MoonlightPageRoot { renderer.EmbeddedSettings() } }
+                }
+            }
+            val root = composeRule.onNodeWithTag(SettingsScreenRenderer.ROOT_TEST_TAG)
+            val rail = composeRule.onNodeWithTag(SettingsScreenRenderer.RAIL_TEST_TAG)
+            val category = composeRule.onNodeWithTag(SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX + "section_video_display")
+            fun barHeight() = composeRule.onNodeWithTag("mi.topBar").fetchSemanticsNode().boundsInRoot.height
+            val expanded = barHeight()
+            root.performScrollToIndex(2)
+            val compact = barHeight()
+            val position = category.fetchSemanticsNode().positionInRoot.y
+            assertTrue(compact < expanded)
+            composeRule.runOnIdle { wide.value = true }
+            rail.performScrollToIndex(2)
+            composeRule.runOnIdle { wide.value = false }
+            rail.assertDoesNotExist()
+            assertEquals(compact, barHeight(), 1f)
+            assertEquals(position, category.fetchSemanticsNode().positionInRoot.y, 1f)
+            composeRule.runOnIdle { store.update(InterfaceStyle(miuix = false)) }
+            composeRule.onNodeWithTag("mi.topBar").assertDoesNotExist()
+            root.performScrollToIndex(0)
+            composeRule.runOnIdle { store.update(InterfaceStyle()) }
+            assertEquals(compact, barHeight(), 1f)
+            assertEquals(position, category.fetchSemanticsNode().positionInRoot.y, 1f)
+        } finally {
+            composeRule.runOnUiThread {
+                renderer.destroy()
+                store.update(original)
+            }
+        }
+    }
 
     @Test
     fun switchViewEmitsIntentAndDestroyDetachesListener() {
@@ -32,7 +105,7 @@ class SettingsScreenRendererTest {
         val changes = mutableListOf<Pair<String, Boolean>>()
         val renderer = SettingsScreenRenderer(composeRule.activity, object : SettingsScreenRenderer.Listener {
             override fun onBackRequested() = Unit
-            override fun onSectionRequested(sectionIndex: Int) = Unit
+            override fun onSectionRequested(sectionIndex: Int, inRail: Boolean) = Unit
             override fun onItemRequested(itemId: String) = Unit
             override fun onSwitchChanged(itemId: String, checked: Boolean) {
                 changes.add(itemId to checked)

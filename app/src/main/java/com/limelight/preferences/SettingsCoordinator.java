@@ -39,18 +39,6 @@ public final class SettingsCoordinator {
             "com.limelight.preferences.StreamSettings.SECTION_ID";
     private static final String STATE_SECTION_KEY =
             "settings.selected_section_key";
-    private static final String STATE_ROOT_SCROLL_INDEX =
-            "settings.root_scroll_index";
-    private static final String STATE_ROOT_SCROLL_OFFSET =
-            "settings.root_scroll_offset";
-    private static final String STATE_SECTION_SCROLL_INDEX =
-            "settings.section_scroll_index";
-    private static final String STATE_SECTION_SCROLL_OFFSET =
-            "settings.section_scroll_offset";
-    private static final String STATE_SECTION_RAIL_SCROLL_INDEX =
-            "settings.section_rail_scroll_index";
-    private static final String STATE_SECTION_RAIL_SCROLL_OFFSET =
-            "settings.section_rail_scroll_offset";
     private static final String STATE_DOCUMENT_REQUEST_CODE =
             "settings.document_request_code";
 
@@ -109,8 +97,6 @@ public final class SettingsCoordinator {
     }
 
     void reloadSettings() {
-        captureNavigationScroll();
-
         Display.Mode mode = AndroidDisplayCompat
                 .getActivityDisplay(activity)
                 .getMode();
@@ -123,11 +109,6 @@ public final class SettingsCoordinator {
         nativeFrameRateValue = null;
         initializeRuntimeSettings();
         screenModel.removeEmptySections();
-        if (sectionActivity &&
-                !navigationState.hasSelectedSection()) {
-            activity.finish();
-            return;
-        }
         selectedSectionIndex =
                 screenModel.findSectionIndex(
                         navigationState.getSelectedSectionId());
@@ -192,27 +173,8 @@ public final class SettingsCoordinator {
             if (sectionId != null) {
                 navigationState.selectSection(sectionId);
             }
-            navigationState.setContentScroll(
-                    null,
-                    readScrollPosition(
-                            savedInstanceState,
-                            STATE_ROOT_SCROLL_INDEX,
-                            STATE_ROOT_SCROLL_OFFSET));
-            if (sectionId != null) {
-                navigationState.setContentScroll(
-                        sectionId,
-                        readScrollPosition(
-                                savedInstanceState,
-                                STATE_SECTION_SCROLL_INDEX,
-                                STATE_SECTION_SCROLL_OFFSET));
-            }
-            navigationState.setSectionRailScroll(
-                    readScrollPosition(
-                            savedInstanceState,
-                            STATE_SECTION_RAIL_SCROLL_INDEX,
-                            STATE_SECTION_RAIL_SCROLL_OFFSET));
         }
-        if (sectionActivity &&
+        if (savedInstanceState == null && sectionActivity &&
                 !navigationState.hasSelectedSection() &&
                 requestedSectionId != null &&
                 !requestedSectionId.isEmpty()) {
@@ -294,8 +256,8 @@ public final class SettingsCoordinator {
                     }
 
                     @Override
-                    public void onSectionRequested(int sectionIndex) {
-                        openSection(sectionIndex);
+                    public void onSectionRequested(int sectionIndex, boolean inRail) {
+                        openSection(sectionIndex, inRail);
                     }
 
                     @Override
@@ -376,7 +338,6 @@ public final class SettingsCoordinator {
             return;
         }
         if (screenRenderer != null) {
-            captureNavigationScroll();
             renderSettings();
         }
     }
@@ -386,49 +347,13 @@ public final class SettingsCoordinator {
             if (pendingState != null) outState.putAll(pendingState);
             return;
         }
-        captureNavigationScroll();
         String sectionId = navigationState.getSelectedSectionId();
         outState.putString(STATE_SECTION_KEY, sectionId);
-        writeScrollPosition(
-                outState,
-                STATE_ROOT_SCROLL_INDEX,
-                STATE_ROOT_SCROLL_OFFSET,
-                navigationState.getContentScroll(null));
-        if (sectionId != null) {
-            writeScrollPosition(
-                    outState,
-                    STATE_SECTION_SCROLL_INDEX,
-                    STATE_SECTION_SCROLL_OFFSET,
-                    navigationState.getContentScroll(sectionId));
-        }
-        writeScrollPosition(
-                outState,
-                STATE_SECTION_RAIL_SCROLL_INDEX,
-                STATE_SECTION_RAIL_SCROLL_OFFSET,
-                navigationState.getSectionRailScrollPosition());
         if (documentController != null) {
             outState.putInt(
                     STATE_DOCUMENT_REQUEST_CODE,
                     documentController.getPendingRequestCode());
         }
-    }
-
-    private static SettingsScrollPosition readScrollPosition(
-            Bundle state,
-            String indexKey,
-            String offsetKey) {
-        return SettingsScrollPosition.of(
-                state.getInt(indexKey, 0),
-                state.getInt(offsetKey, 0));
-    }
-
-    private static void writeScrollPosition(
-            Bundle state,
-            String indexKey,
-            String offsetKey,
-            SettingsScrollPosition position) {
-        state.putInt(indexKey, position.getItemIndex());
-        state.putInt(offsetKey, position.getItemOffset());
     }
 
     public void destroy() {
@@ -466,13 +391,12 @@ public final class SettingsCoordinator {
         activity.finish();
     }
 
-    private void openSection(int sectionIndex) {
-        captureNavigationScroll();
+    private void openSection(int sectionIndex, boolean inRail) {
         if (screenRenderer == null) {
             return;
         }
 
-        if (!screenRenderer.isWideLayout() || sectionActivity) {
+        if (!inRail) {
             openCompactSection(sectionIndex);
             return;
         }
@@ -482,7 +406,7 @@ public final class SettingsCoordinator {
             navigationState.selectFeatured();
             selectedSectionIndex =
                     SettingsScreenRenderer.FEATURED_SECTION_INDEX;
-            renderWideSelection();
+            renderSettings();
             return;
         }
         String sectionKey = screenModel.getSectionKey(sectionIndex);
@@ -491,7 +415,7 @@ public final class SettingsCoordinator {
         }
         navigationState.selectSection(sectionKey);
         selectedSectionIndex = sectionIndex;
-        renderWideSelection();
+        renderSettings();
     }
 
     private void openCompactSection(int sectionIndex) {
@@ -517,55 +441,12 @@ public final class SettingsCoordinator {
         }
     }
 
-    private void renderWideSelection() {
-        screenRenderer.prepareContentScroll(
-                navigationState.getContentScrollPosition());
-        screenRenderer.setContent(
-                createScreenState(),
-                selectedSectionIndex,
-                getCurrentProfileSummary());
-        if (!screenRenderer.renderWideSelection()) {
-            renderSettings();
-            return;
-        }
-        // The wide shell and its section rail are retained in place. Reposting
-        // the same rail position after every detail replacement can race the
-        // touch-driven scroll state and produce a visible jump near the end of
-        // the list.
-    }
-
-    private void captureNavigationScroll() {
-        if (screenRenderer == null || !screenRenderer.hasContent()) {
-            return;
-        }
-        navigationState.captureContentScroll(
-                screenRenderer.captureScrollPosition());
-        navigationState.captureSectionRailScroll(
-                screenRenderer.captureSectionListScrollPosition());
-    }
-
     private void renderSettings() {
-        normalizeCompactRootNavigation();
-        screenRenderer.prepareContentScroll(
-                navigationState.getContentScrollPosition());
-        screenRenderer.prepareSectionListScroll(
-                navigationState.getSectionRailScrollPosition());
         screenRenderer.setContent(
                 createScreenState(),
                 selectedSectionIndex,
-                getCurrentProfileSummary());
-    }
-
-    private void normalizeCompactRootNavigation() {
-        if (sectionActivity ||
-                screenRenderer == null ||
-                screenRenderer.willUseWideLayout() ||
-                !navigationState.hasSelectedSection()) {
-            return;
-        }
-        navigationState.returnToRoot();
-        selectedSectionIndex =
-                SettingsScreenRenderer.FEATURED_SECTION_INDEX;
+                getCurrentProfileSummary(),
+                sectionActivity);
     }
 
     private void configureImmersiveSettingsWindow() {

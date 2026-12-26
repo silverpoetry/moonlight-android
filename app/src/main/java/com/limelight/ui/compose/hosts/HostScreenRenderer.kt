@@ -132,10 +132,11 @@ internal data class HostListState(
 internal fun HostScreen(state: HostListState, listener: HostScreenRenderer.Listener?) {
     val list = rememberLazyGridState()
     val mi = useMiuix
+    val showList = !state.initializationFailed && state.hosts.isNotEmpty()
     val refresh = { listener?.onRefreshRequested(); Unit }
     val add = { listener?.onAddComputerRequested(); Unit }
     val content: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
-        if (state.initializationFailed || state.hosts.isEmpty()) {
+        if (!showList) {
             HostPlaceholder(modifier.padding(padding), state, refresh)
         } else {
             val gap = if (mi) 12.dp else 16.dp
@@ -157,7 +158,7 @@ internal fun HostScreen(state: HostListState, listener: HostScreenRenderer.Liste
     if (mi) {
         val angle = remember { androidx.compose.animation.core.Animatable(0f) }
         val scope = rememberCoroutineScope()
-        MiPage(state.title, list.canScrollBackward, actions = {
+        MiPage(state.title, list.takeIf { showList }, actions = {
             GlassIconButton(onClick = {
                 refresh()
                 scope.launch { angle.animateTo(angle.value + 360f, androidx.compose.animation.core.tween(490)) }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,10 +44,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -111,7 +112,7 @@ class SettingsScreenRenderer(
 ) {
     interface Listener {
         fun onBackRequested()
-        fun onSectionRequested(sectionIndex: Int)
+        fun onSectionRequested(sectionIndex: Int, inRail: Boolean)
         fun onItemRequested(itemId: String)
         fun onSwitchChanged(itemId: String, checked: Boolean)
         fun onInlineChoiceChanged(itemId: String, value: String)
@@ -122,6 +123,7 @@ class SettingsScreenRenderer(
         val screen: SettingsScreenState,
         val selectedSectionIndex: Int,
         val profileSummary: String,
+        val standaloneDetail: Boolean,
     )
 
     private data class SearchResult(
@@ -136,12 +138,6 @@ class SettingsScreenRenderer(
 
     private var renderState: RenderState? by mutableStateOf(null)
     private var searchQuery by mutableStateOf("")
-    private var contentRestoreVersion by mutableIntStateOf(0)
-    private var sectionRailRestoreVersion by mutableIntStateOf(0)
-    private var pendingContentScroll = SettingsScrollPosition.START
-    private var pendingSectionRailScroll = SettingsScrollPosition.START
-    private var activeContentScroll: LazyListState? = null
-    private var sectionRailScroll: LazyListState? = null
     private var composeView: ComposeView? = null
     private var destroyed = false
 
@@ -166,56 +162,18 @@ class SettingsScreenRenderer(
         state: SettingsScreenState,
         selectedSectionIndex: Int,
         profileSummary: CharSequence?,
+        standaloneDetail: Boolean = selectedSectionIndex != FEATURED_SECTION_INDEX,
     ) {
         if (destroyed) return
         renderState = RenderState(
             screen = state,
             selectedSectionIndex = selectedSectionIndex,
             profileSummary = profileSummary?.toString().orEmpty(),
+            standaloneDetail = standaloneDetail,
         )
     }
 
-    fun renderWideSelection(): Boolean {
-        if (destroyed || !willUseWideLayout() || renderState == null) {
-            return false
-        }
-        return true
-    }
-
     fun hasContent(): Boolean = !destroyed && renderState != null
-
-    fun isWideLayout(): Boolean = willUseWideLayout()
-
-    fun willUseWideLayout(): Boolean =
-        context.resources.configuration.screenWidthDp >= WIDE_LAYOUT_MIN_WIDTH_DP
-
-    fun getSelectedSectionIndex(): Int =
-        renderState?.selectedSectionIndex ?: FEATURED_SECTION_INDEX
-
-    fun captureScrollPosition(): SettingsScrollPosition? =
-        activeContentScroll?.toScrollPosition()
-
-    fun captureSectionListScrollPosition(): SettingsScrollPosition? =
-        sectionRailScroll?.toScrollPosition()
-
-    fun restoreScrollPosition(position: SettingsScrollPosition?) {
-        pendingContentScroll = position ?: return
-        contentRestoreVersion++
-    }
-
-    /** Selects the next page's scroll before Compose observes its page key. */
-    fun prepareContentScroll(position: SettingsScrollPosition) {
-        pendingContentScroll = position
-    }
-
-    fun restoreSectionListScrollPosition(position: SettingsScrollPosition?) {
-        pendingSectionRailScroll = position ?: return
-        sectionRailRestoreVersion++
-    }
-
-    fun prepareSectionListScroll(position: SettingsScrollPosition) {
-        pendingSectionRailScroll = position
-    }
 
     fun updateState(
         updatedState: SettingsScreenState,
@@ -241,8 +199,6 @@ class SettingsScreenRenderer(
         destroyed = true
         listener = null
         renderState = null
-        activeContentScroll = null
-        sectionRailScroll = null
         composeView?.disposeComposition()
         composeView = null
     }
@@ -254,46 +210,55 @@ class SettingsScreenRenderer(
 
     @Composable
     private fun SettingsSurface(state: RenderState, embedded: Boolean) {
-        if (useMiuix) {
-            MiSettingsSurface(state, embedded)
-        } else if (willUseWideLayout()) {
-            WideSettingsSurface(state, embedded)
-        } else {
-            CompactSettingsSurface(state, embedded)
+        val wide = windowSizeDp().width >= WIDE_LAYOUT_MIN_WIDTH_DP.dp
+        // A selected rail destination belongs to the wide layout. In compact mode
+        // the root is the index and a standalone detail keeps its own destination.
+        val visible = if (!wide && !state.standaloneDetail && state.selectedSectionIndex != FEATURED_SECTION_INDEX) {
+            state.copy(selectedSectionIndex = FEATURED_SECTION_INDEX)
+        } else state
+        val panes = rememberSaveableStateHolder()
+        when {
+            useMiuix -> panes.MiSettingsSurface(visible, embedded, wide)
+            wide -> panes.WideSettingsSurface(visible, embedded)
+            else -> panes.CompactSettingsSurface(visible, embedded)
         }
     }
 
+    // The single-column index, wide rail and detail panes have different item keys and
+    // lengths. Save them independently, including while another destination is visible.
     @Composable
-    private fun MiSettingsSurface(state: RenderState, embedded: Boolean) {
+    private fun SaveableStateHolder.Pane(id: String, content: @Composable (LazyListState) -> Unit) {
+        SaveableStateProvider(id) { content(rememberLazyListState()) }
+    }
+
+    @Composable
+    private fun SaveableStateHolder.MiSettingsSurface(state: RenderState, embedded: Boolean, wide: Boolean) {
         val windowWidth = windowSizeDp().width
-        val wide = willUseWideLayout()
         val section = state.screen.sections.getOrNull(state.selectedSectionIndex)
         val pageKey = section?.id ?: ROOT_PAGE_KEY
-        val list = remember(pageKey) {
-            LazyListState(pendingContentScroll.itemIndex, pendingContentScroll.itemOffset)
-        }
-        BindContentScroll(pageKey, list)
         val back: (() -> Unit)? = if (embedded) null else { { listener?.onBackRequested() } }
         val root = stringResource(R.string.settings_title)
         val title = section?.title?.toString() ?: if (wide) stringResource(R.string.settings_featured_settings) else root
         val detail: @Composable () -> Unit = {
-            MiPage(title, list.canScrollBackward, onBack = if (wide) null else back,
-                fixedTitle = wide, gutter = if (wide) (windowWidth * .044f).coerceIn(24.dp, 64.dp) else 12.dp) { modifier, padding ->
-                val reveal = remember(pageKey) { Animatable(if (wide) 0f else 1f) }
-                LaunchedEffect(reveal) { reveal.animateTo(1f, GlassMotion.navShowHide()) }
-                LazyColumn(
-                    state = list,
-                    modifier = modifier.imePadding().graphicsLayer {
-                        alpha = reveal.value
-                        translationY = 8.dp.toPx() * (1f - reveal.value)
-                    }.testTag(section?.let { SECTION_TEST_TAG_PREFIX + it.id } ?: ROOT_TEST_TAG),
-                    contentPadding = padding,
-                    overscrollEffect = null,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (section == null) settingsRootItems(state, includeSectionCards = !wide, mi = true)
-                    else settingsSectionItems(section)
+            Pane("mi:$wide:$pageKey") { list ->
+                MiPage(title, list, onBack = if (wide) null else back,
+                    fixedTitle = wide, gutter = if (wide) (windowWidth * .044f).coerceIn(24.dp, 64.dp) else 12.dp) { modifier, padding ->
+                    val reveal = remember(pageKey) { Animatable(if (wide) 0f else 1f) }
+                    LaunchedEffect(reveal) { reveal.animateTo(1f, GlassMotion.navShowHide()) }
+                    LazyColumn(
+                        state = list,
+                        modifier = modifier.imePadding().graphicsLayer {
+                            alpha = reveal.value
+                            translationY = 8.dp.toPx() * (1f - reveal.value)
+                        }.testTag(section?.let { SECTION_TEST_TAG_PREFIX + it.id } ?: ROOT_TEST_TAG),
+                        contentPadding = padding,
+                        overscrollEffect = null,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (section == null) settingsRootItems(state, includeSectionCards = !wide, mi = true)
+                        else settingsSectionItems(section)
+                    }
                 }
             }
         }
@@ -301,16 +266,13 @@ class SettingsScreenRenderer(
             detail()
             return
         }
-        val rail = remember { LazyListState(pendingSectionRailScroll.itemIndex, pendingSectionRailScroll.itemOffset) }
-        SideEffect { sectionRailScroll = rail }
-        LaunchedEffect(sectionRailRestoreVersion) {
-            rail.scrollToItem(pendingSectionRailScroll.itemIndex, pendingSectionRailScroll.itemOffset)
-        }
         Row(Modifier.fillMaxSize()) {
             val width = (windowWidth * .35f).coerceIn(270.dp, 432.dp)
             Box(Modifier.width(width)) {
-                MiPage(root, rail.canScrollBackward, back) { modifier, padding ->
-                    SettingsSectionRail(state, rail, modifier.imePadding(), padding)
+                Pane("mi:rail") { rail ->
+                    MiPage(root, rail, back) { modifier, padding ->
+                        SettingsSectionRail(state, rail, modifier.imePadding(), padding)
+                    }
                 }
             }
             VerticalDivider(color = MiuixTheme.colorScheme.onSurface.copy(alpha = .1f))
@@ -319,7 +281,7 @@ class SettingsScreenRenderer(
     }
 
     @Composable
-    private fun CompactSettingsSurface(state: RenderState, embedded: Boolean) {
+    private fun SaveableStateHolder.CompactSettingsSurface(state: RenderState, embedded: Boolean) {
         val section = state.screen.sections.getOrNull(state.selectedSectionIndex)
         val title = section?.title?.toString()
             ?: stringResource(R.string.settings_title)
@@ -329,45 +291,40 @@ class SettingsScreenRenderer(
             collapsible = true,
         ) { padding ->
             val pageKey = section?.id ?: ROOT_PAGE_KEY
-            val scrollState = remember(pageKey) {
-                LazyListState(
-                    pendingContentScroll.itemIndex,
-                    pendingContentScroll.itemOffset,
-                )
-            }
-            BindContentScroll(pageKey, scrollState)
-            LazyColumn(
-                state = scrollState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .testTag(
-                        section?.let { SECTION_TEST_TAG_PREFIX + it.id }
-                            ?: ROOT_TEST_TAG,
+            Pane("material:compact:$pageKey") { scrollState ->
+                LazyColumn(
+                    state = scrollState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .testTag(
+                            section?.let { SECTION_TEST_TAG_PREFIX + it.id }
+                                ?: ROOT_TEST_TAG,
+                        ),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        top = 12.dp,
+                        end = 20.dp,
+                        bottom = 32.dp,
                     ),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    top = 12.dp,
-                    end = 20.dp,
-                    bottom = 32.dp,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                if (section == null) {
-                    settingsRootItems(
-                        state = state,
-                        includeSectionCards = true,
-                    )
-                } else {
-                    settingsSectionItems(section)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    if (section == null) {
+                        settingsRootItems(
+                            state = state,
+                            includeSectionCards = true,
+                        )
+                    } else {
+                        settingsSectionItems(section)
+                    }
                 }
             }
         }
     }
 
     @Composable
-    private fun WideSettingsSurface(state: RenderState, embedded: Boolean) {
+    private fun SaveableStateHolder.WideSettingsSurface(state: RenderState, embedded: Boolean) {
         MoonlightScreen(
             title = stringResource(R.string.settings_title),
             onBack = if (embedded) null else { { listener?.onBackRequested() } },
@@ -379,82 +336,46 @@ class SettingsScreenRenderer(
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                val railState = remember {
-                    LazyListState(
-                        pendingSectionRailScroll.itemIndex,
-                        pendingSectionRailScroll.itemOffset,
+                Pane("material:rail") { railState ->
+                    SettingsSectionRail(
+                        state = state,
+                        listState = railState,
+                        modifier = Modifier
+                            .width(320.dp)
+                            .fillMaxHeight(),
                     )
                 }
-                SideEffect { sectionRailScroll = railState }
-                LaunchedEffect(sectionRailRestoreVersion) {
-                    railState.scrollToItem(
-                        pendingSectionRailScroll.itemIndex,
-                        pendingSectionRailScroll.itemOffset,
-                    )
-                }
-                SettingsSectionRail(
-                    state = state,
-                    listState = railState,
-                    modifier = Modifier
-                        .width(320.dp)
-                        .fillMaxHeight(),
-                )
 
                 val section = state.screen.sections
                     .getOrNull(state.selectedSectionIndex)
                 val pageKey = section?.id ?: ROOT_PAGE_KEY
-                val contentState = remember(pageKey) {
-                    LazyListState(
-                        pendingContentScroll.itemIndex,
-                        pendingContentScroll.itemOffset,
-                    )
-                }
-                BindContentScroll(pageKey, contentState)
-                LazyColumn(
-                    state = contentState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .testTag(
-                            section?.let { SECTION_TEST_TAG_PREFIX + it.id }
-                                ?: ROOT_TEST_TAG,
-                        ),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    if (section == null) {
-                        settingsRootItems(
-                            state = state,
-                            includeSectionCards = false,
-                        )
-                    } else {
-                        settingsSectionItems(section)
+                Pane("material:wide:$pageKey") { contentState ->
+                    LazyColumn(
+                        state = contentState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag(
+                                section?.let { SECTION_TEST_TAG_PREFIX + it.id }
+                                    ?: ROOT_TEST_TAG,
+                            ),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        if (section == null) {
+                            settingsRootItems(
+                                state = state,
+                                includeSectionCards = false,
+                            )
+                        } else {
+                            settingsSectionItems(section)
+                        }
                     }
                 }
             }
         }
     }
-
-    @Composable
-    private fun BindContentScroll(
-        pageKey: String,
-        scrollState: LazyListState,
-    ) {
-        SideEffect { activeContentScroll = scrollState }
-        LaunchedEffect(pageKey, contentRestoreVersion) {
-            scrollState.scrollToItem(
-                pendingContentScroll.itemIndex,
-                pendingContentScroll.itemOffset,
-            )
-        }
-    }
-
-    private fun LazyListState.toScrollPosition(): SettingsScrollPosition =
-        SettingsScrollPosition.of(
-            firstVisibleItemIndex,
-            firstVisibleItemScrollOffset,
-        )
 
     private fun LazyListScope.settingsRootItems(
         state: RenderState,
@@ -504,6 +425,7 @@ class SettingsScreenRenderer(
                     titleRes = cluster.group.titleRes,
                     entries = cluster.entries,
                     selectedSectionIndex = FEATURED_SECTION_INDEX,
+                    inRail = false,
                     modifier = Modifier.settingsContent(),
                 )
             }
@@ -695,7 +617,8 @@ class SettingsScreenRenderer(
         LazyColumn(
             state = listState,
             contentPadding = padding,
-            modifier = modifier,
+            modifier = modifier.testTag(RAIL_TEST_TAG),
+            overscrollEffect = if (mi) null else androidx.compose.foundation.rememberOverscrollEffect(),
             verticalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 18.dp),
         ) {
             if (mi) {
@@ -712,8 +635,9 @@ class SettingsScreenRenderer(
                         supportingText = state.profileSummary,
                         iconRes = R.drawable.ic_m3_tune,
                         selected = state.selectedSectionIndex == FEATURED_SECTION_INDEX,
+                        inRail = true,
                         onClick = {
-                            listener?.onSectionRequested(FEATURED_SECTION_INDEX)
+                            listener?.onSectionRequested(FEATURED_SECTION_INDEX, true)
                         },
                     )
                 }
@@ -724,6 +648,7 @@ class SettingsScreenRenderer(
                         titleRes = cluster.group.titleRes,
                         entries = cluster.entries,
                         selectedSectionIndex = state.selectedSectionIndex,
+                        inRail = true,
                     )
                 }
             }
@@ -1160,6 +1085,7 @@ class SettingsScreenRenderer(
         titleRes: Int,
         entries: List<IndexedValue<SettingsScreenState.Section>>,
         selectedSectionIndex: Int,
+        inRail: Boolean,
         modifier: Modifier = Modifier,
     ) {
         Column(
@@ -1180,8 +1106,9 @@ class SettingsScreenRenderer(
                             .takeIf { it != 0 }?.let { stringResource(it) }.orEmpty(),
                         iconRes = indexed.value.iconRes,
                         selected = indexed.index == selectedSectionIndex,
+                        inRail = inRail,
                         testTag = SECTION_CARD_TEST_TAG_PREFIX + indexed.value.id,
-                        onClick = { listener?.onSectionRequested(indexed.index) },
+                        onClick = { listener?.onSectionRequested(indexed.index, inRail) },
                     )
                     if (!useMiuix && position != entries.lastIndex) {
                         HorizontalDivider(
@@ -1200,6 +1127,7 @@ class SettingsScreenRenderer(
         supportingText: String,
         iconRes: Int,
         selected: Boolean,
+        inRail: Boolean,
         testTag: String? = null,
         onClick: () -> Unit,
     ) {
@@ -1208,7 +1136,7 @@ class SettingsScreenRenderer(
                 { MiCategoryIcon(iconRes) }
             }
             val row = Modifier.fillMaxWidth().then(if (testTag == null) Modifier else Modifier.testTag(testTag))
-            if (willUseWideLayout()) {
+            if (inRail) {
                 val colors = MiuixTheme.colorScheme
                 val highlight by androidx.compose.animation.animateColorAsState(
                     if (selected) colors.onSurface.copy(alpha = .055f) else Color.Transparent,
@@ -1272,6 +1200,7 @@ class SettingsScreenRenderer(
         private const val WIDE_LAYOUT_MIN_WIDTH_DP = 720
         private const val ROOT_PAGE_KEY = "featured"
         const val ROOT_TEST_TAG = "settings:root"
+        const val RAIL_TEST_TAG = "settings:rail"
         const val FEATURED_TEST_TAG = "settings:featured"
         const val SECTION_TEST_TAG_PREFIX = "settings:page:"
         const val SECTION_CARD_TEST_TAG_PREFIX = "settings:section:"

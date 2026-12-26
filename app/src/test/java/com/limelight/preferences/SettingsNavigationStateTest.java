@@ -8,59 +8,23 @@ import org.junit.Test;
 
 public final class SettingsNavigationStateTest {
     @Test
-    public void returningFromDetailRestoresRootPosition() {
+    public void featuredPageHasNoSelectedSection() {
         SettingsNavigationState state = new SettingsNavigationState();
-        state.captureContentScroll(SettingsScrollPosition.of(6, 40));
+        assertFalse(state.hasSelectedSection());
         state.selectSection("video");
-        state.captureContentScroll(SettingsScrollPosition.of(1, 80));
-
-        assertTrue(state.returnToRoot());
-
-        assertEquals(
-                SettingsScrollPosition.of(6, 40),
-                state.getContentScrollPosition());
-        state.selectSection("video");
-        assertEquals(
-                SettingsScrollPosition.of(1, 80),
-                state.getContentScrollPosition());
+        assertTrue(state.hasSelectedSection());
+        assertEquals("video", state.getSelectedSectionId());
+        state.selectFeatured();
+        assertFalse(state.hasSelectedSection());
     }
 
     @Test
-    public void sectionsAndWideRailRetainIndependentPositions() {
+    public void switchingSectionsReplacesTheSelectedDestination() {
         SettingsNavigationState state = new SettingsNavigationState();
         state.selectSection("video");
-        state.captureContentScroll(SettingsScrollPosition.of(1, 20));
-        state.captureSectionRailScroll(SettingsScrollPosition.of(3, 0));
         state.selectSection("audio");
-        state.captureContentScroll(SettingsScrollPosition.of(0, 40));
-
-        assertEquals(
-                SettingsScrollPosition.of(0, 40),
-                state.getContentScrollPosition());
-        assertEquals(
-                SettingsScrollPosition.of(3, 0),
-                state.getSectionRailScrollPosition());
-        state.selectSection("video");
-        assertEquals(
-                SettingsScrollPosition.of(1, 20),
-                state.getContentScrollPosition());
-    }
-
-    @Test
-    public void rootBackIsNotConsumedAndNegativeOffsetsAreClamped() {
-        SettingsNavigationState state = new SettingsNavigationState();
-        state.setContentScroll(
-                null,
-                SettingsScrollPosition.of(-1, -1));
-        state.setSectionRailScroll(
-                SettingsScrollPosition.of(-2, -2));
-
-        assertFalse(state.returnToRoot());
-        assertEquals(
-                SettingsScrollPosition.START,
-                state.getContentScrollPosition());
-        assertEquals(
-                SettingsScrollPosition.START,
-                state.getSectionRailScrollPosition());
+        assertEquals("audio", state.getSelectedSectionId());
+        state.selectFeatured();
+        assertFalse(state.hasSelectedSection());
     }
 }

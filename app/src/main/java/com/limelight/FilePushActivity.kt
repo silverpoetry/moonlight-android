@@ -269,7 +269,7 @@ private fun FilePushScreen(
     }
     if (useMiuix) {
         val list = rememberLazyListState()
-        MiPage(title, list.canScrollBackward, onBack) { modifier, padding ->
+        MiPage(title, list, onBack) { modifier, padding ->
             LazyColumn(state = list, modifier = modifier, contentPadding = padding,
                 horizontalAlignment = Alignment.CenterHorizontally, overscrollEffect = null,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {

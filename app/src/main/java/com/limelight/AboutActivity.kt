@@ -68,7 +68,7 @@ internal fun MoonlightAboutPage(onBack: (() -> Unit)? = null) {
     val onLicense = { HelpLauncher.launchUrl(context, AboutActivity.LICENSE_URL) }
     if (useMiuix) {
         val list = rememberLazyListState()
-        MiPage(stringResource(R.string.nav_about), list.canScrollBackward, onBack) { modifier, padding ->
+        MiPage(stringResource(R.string.nav_about), list, onBack) { modifier, padding ->
             LazyColumn(state = list, modifier = modifier, contentPadding = padding, overscrollEffect = null,
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 item {
