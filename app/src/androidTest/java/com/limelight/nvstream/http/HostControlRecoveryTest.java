@@ -19,6 +19,28 @@ import static org.junit.Assert.*;
 public final class HostControlRecoveryTest {
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
+    @Test public void incompleteServerInfoRetriesOnceWithSamePinnedHost() throws Exception {
+        try (ClipboardTlsFixture server = new ClipboardTlsFixture(context)) {
+            server.fault = "shortFirst";
+            NvHTTP http = server.client();
+            assertEquals("7.1.431", http.getServerVersion(http.getServerInfo(false)));
+            assertEquals(2, server.requests.get());
+            assertTrue(server.paths.stream().allMatch(p -> p.startsWith("/serverinfo?")));
+        }
+    }
+
+    @Test public void consistentlyIncompleteServerInfoStopsAfterSecondResponse() throws Exception {
+        try (ClipboardTlsFixture server = new ClipboardTlsFixture(context)) {
+            server.fault = "short";
+            try {
+                server.client().getServerInfo(true);
+                fail("Incomplete response accepted");
+            } catch (IOException expected) {
+                assertEquals(2, server.requests.get());
+            }
+        }
+    }
+
     @Test public void cancelDuringBodyReadDoesNotPoisonNextLaunch() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         try (ClipboardTlsFixture server = new ClipboardTlsFixture(context)) {
@@ -58,7 +80,7 @@ public final class HostControlRecoveryTest {
         stream.negotiatedWidth = 1280;
         stream.negotiatedHeight = 720;
         try (ClipboardTlsFixture server = new ClipboardTlsFixture(context)) {
-            for (String failure : new String[]{"drop", "stall"}) {
+            for (String failure : new String[]{"drop", "short", "stall"}) {
                 server.fault = failure;
                 int before = server.requests.get();
                 long start = System.nanoTime();
@@ -76,7 +98,7 @@ public final class HostControlRecoveryTest {
             }
             server.fault = "";
             assertTrue(server.client().launchApp(stream, "resume", 7, false));
-            assertEquals(3, server.requests.get());
+            assertEquals(4, server.requests.get());
         }
     }
 

@@ -158,7 +158,7 @@
     <string name="addpc_fail">Unable to connect to the specified computer. Make sure the required ports are allowed through the firewall.</string>
     <string name="addpc_unknown_host">Unable to resolve PC address. Make sure you didn\'t make a typo in the address.</string>
     <string name="addpc_enter_ip">You must enter an IP address</string>
-    <string name="addpc_wrong_sitelocal">That address doesn\'t look right. You must use your router\'s public IP address for streaming over the Internet.</string>
+    <string name="addpc_wrong_sitelocal">Couldn\'t reach this local address. Check the address and port, then try again on the same network or through a VPN.</string>
     <string name="addpc_srv_not_found">No _limelightax._tcp SRV record was found</string>
 
     <!-- Preferences -->

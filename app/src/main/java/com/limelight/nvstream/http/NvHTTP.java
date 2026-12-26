@@ -6,6 +6,7 @@ import android.os.CancellationSignal;
 import android.text.TextUtils;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.FileNotFoundException;
 import java.io.File;
 import java.io.FileInputStream;
@@ -19,6 +20,7 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.ProtocolException;
 import java.net.Proxy;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +85,7 @@ public class NvHTTP {
     public static final int SHORT_CONNECTION_TIMEOUT = 3000;
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
+    private static final int LONG_PROBE_TIMEOUT_MS = 10000;
 
     // Bound the entire call, including TLS and slow partial responses. Pairing has
     // its own lifecycle because waiting for a user to enter a PIN is intentional.
@@ -535,7 +538,7 @@ public class NvHTTP {
         Request request = new Request.Builder().url(completeUrl).get().build();
         if (client == httpClientLongConnectTimeout &&
                 ("serverinfo".equals(path) || "applist".equals(path))) {
-            client = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build();
+            client = client.newBuilder().callTimeout(LONG_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS).build();
         }
         if (requestsCanceled || Thread.currentThread().isInterrupted()) {
             throw new java.io.InterruptedIOException("Control request canceled");
@@ -585,13 +588,36 @@ public class NvHTTP {
         return openHttpConnectionToString(client, baseUrl, path, null);
     }
 
+    private String readControlResponse(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
+        final long start = System.nanoTime();
+        try (ResponseBody body = openHttpConnection(client, baseUrl, path, query)) {
+            try {
+                return body.string();
+            } catch (EOFException | ProtocolException truncated) {
+                // A short, fixed-length /serverinfo body can make a reachable host appear
+                // offline. Retry this read-only probe once, never a state-changing request.
+                if (!"serverinfo".equals(path) || body.contentLength() < 0 ||
+                        requestsCanceled || Thread.currentThread().isInterrupted()) {
+                    throw truncated;
+                }
+                long budgetMs = client == httpClientLongConnectTimeout
+                        ? LONG_PROBE_TIMEOUT_MS : client.callTimeoutMillis();
+                long remainingMs = budgetMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                if (remainingMs <= 0) {
+                    throw truncated;
+                }
+                client = client.newBuilder().callTimeout(remainingMs, TimeUnit.MILLISECONDS).build();
+            }
+        }
+        try (ResponseBody retry = openHttpConnection(client, baseUrl, path, query)) {
+            return retry.string();
+        }
+    }
+
     private String openHttpConnectionToString(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
         final long requestStarted = BuildConfig.DEBUG ? System.nanoTime() : 0;
         try {
-            String respString;
-            try (ResponseBody resp = openHttpConnection(client, baseUrl, path, query)) {
-                respString = resp.string();
-            }
+            String respString = readControlResponse(client, baseUrl, path, query);
             if (BuildConfig.DEBUG) {
                 // Query strings contain session keys; timing identifies only the operation.
                 LimeLog.info("HTTP timing " + path + ": complete=" +

@@ -142,6 +142,11 @@ public final class ClipboardTlsFixture implements AutoCloseable {
                 if (path.startsWith("/resume?")) {
                     bodyStarted.countDown();
                     if ("drop".equals(fault)) return;
+                    if ("short".equals(fault)) {
+                        output.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n<".getBytes(StandardCharsets.US_ASCII));
+                        output.flush();
+                        return;
+                    }
                     if ("stall".equals(fault)) {
                         connection.setSoTimeout(20000);
                         while (!closed && input.read() != -1) { }
@@ -162,6 +167,11 @@ public final class ClipboardTlsFixture implements AutoCloseable {
                             "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                     output.flush();
                     bodyStarted.countDown();
+                    if ("short".equals(fault) || ("shortFirst".equals(fault) && requests.get() == 1)) {
+                        output.write(info, 0, info.length - 1);
+                        output.flush();
+                        return;
+                    }
                     if ("stall".equals(fault)) {
                         while (!closed && input.read() != -1) { }
                         return;

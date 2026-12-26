@@ -115,7 +115,7 @@
     <string name="addpc_fail">无法连接至指定电脑。请确保所需端口没有被防火墙阻止。</string>
     <string name="addpc_unknown_host">无法解析电脑的IP地址，请确保IP地址输入无误。</string>
     <string name="addpc_enter_ip">请输入一个IP地址</string>
-    <string name="addpc_wrong_sitelocal"> 该地址似乎不正确。 您必须使用路由器的公共IP地址通过Internet进行串流。 </string>
+    <string name="addpc_wrong_sitelocal">暂时无法连接这个内网地址。请检查地址和端口，确认已接入主机所在的网络或 VPN 后重试。</string>
     <!-- Preferences -->
     <string name="title_resolution_list">视频分辨率</string>
     <string name="summary_resolution_list">网络较慢时，可降低分辨率。</string>
