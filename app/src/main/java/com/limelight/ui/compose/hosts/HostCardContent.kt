@@ -1,0 +1,191 @@
+package com.limelight.ui.compose.hosts
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.limelight.R
+import com.limelight.computers.model.HostConnectionState
+import com.limelight.computers.model.HostConnectionState.PairingStatus
+import com.limelight.computers.model.HostConnectionState.Reachability
+import com.limelight.computers.model.HostRuntimeSnapshot
+import com.limelight.ui.compose.theme.useMiuix
+import top.yukonga.miuix.kmp.basic.Button as MiButton
+import top.yukonga.miuix.kmp.basic.Card as MiCard
+import top.yukonga.miuix.kmp.basic.Icon as MiIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
+
+private enum class HostAction(@get:StringRes val label: Int) {
+    CHECKING(R.string.host_checking),
+    RETRY(R.string.host_check_again),
+    PAIR(R.string.pcview_menu_pair_pc),
+    START(R.string.host_action_stream),
+    RESUME(R.string.applist_menu_resume),
+    APPS(R.string.host_action_apps),
+}
+
+private fun HostConnectionState.primaryAction(hasRecentStream: Boolean): HostAction = when {
+    reachability == Reachability.UNKNOWN -> HostAction.CHECKING
+    reachability == Reachability.OFFLINE -> HostAction.RETRY
+    pairingStatus != PairingStatus.PAIRED -> HostAction.PAIR
+    runningAppId > 0 || hasRecentStream -> HostAction.RESUME
+    else -> HostAction.START
+}
+
+/** One content tree for both styles. Only the surfaces, text styles and glyphs vary. */
+@Composable
+internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, listener: HostScreenRenderer.Listener?) {
+    val id = host.record.identity.id.value
+    val state = host.connectionState
+    val primary = state.primaryAction(hasRecentStream)
+    val (status, dot) = when (state.reachability) {
+        Reachability.ONLINE -> R.string.pcview_menu_header_online to Color(0xFF43A047)
+        Reachability.OFFLINE -> R.string.pcview_menu_header_offline to Color(0xFF757575)
+        Reachability.UNKNOWN -> R.string.pcview_menu_header_unknown to Color(0xFF9E9E9E)
+    }
+    val endpoint = state.activeEndpoint?.takeIf { state.reachability == Reachability.ONLINE }
+    val connect = { listener?.onStreamRequested(host); Unit }
+    val menu = { listener?.onHostMenuRequested(host); Unit }
+    val mi = useMiuix
+    val type = MaterialTheme.typography
+    val styles = MiuixTheme.textStyles
+    val title = if (mi) styles.title3.copy(lineHeight = 26.sp) else type.titleLarge
+    val body = if (mi) styles.body2.copy(lineHeight = 20.sp) else type.bodyMedium
+    val caption = if (mi) styles.footnote1.copy(fontSize = 12.sp, lineHeight = 18.sp) else type.labelSmall
+    val secondary = if (mi) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
+    val content: @Composable ColumnScope.() -> Unit = {
+        Column(
+            Modifier.fillMaxWidth().padding(if (mi) 16.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 14.dp)) {
+                if (mi) {
+                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Computer, weight = SymbolWeights.Medium),
+                        null, Modifier.size(36.dp), tint = MiuixTheme.colorScheme.onSurfaceSecondary)
+                } else {
+                    Icon(painterResource(R.drawable.ic_m3_computer), null, Modifier.size(36.dp),
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(host.record.identity.displayName, style = title, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).background(dot, CircleShape))
+                        Text(stringResource(status).trim(), color = secondary, style = body)
+                    }
+                }
+                val more = stringResource(R.string.host_options)
+                val tag = Modifier.testTag("host.menu.$id")
+                if (mi) {
+                    MiIconButton(onClick = menu, modifier = tag.size(44.dp)) {
+                        MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp), more,
+                            tint = MiuixTheme.colorScheme.onSurfaceSecondary)
+                    }
+                } else {
+                    IconButton(onClick = menu, modifier = tag) {
+                        Icon(painterResource(R.drawable.ic_m3_more_vert), more)
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.host_active_endpoint), style = caption, color = secondary)
+                Text(
+                    endpoint?.let(HostScreenRenderer::formatEndpoint) ?: stringResource(R.string.host_active_endpoint_pending),
+                    style = if (endpoint != null) body.copy(textDirection = TextDirection.Ltr) else body,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionButton(primary, Modifier.weight(1f).testTag("host.primary.$id"), connect)
+                ActionButton(HostAction.APPS, Modifier.weight(1f).testTag("host.apps.$id")) {
+                    listener?.onAppsRequested(host)
+                }
+            }
+        }
+    }
+    val modifier = Modifier.fillMaxWidth().testTag("host.row.$id")
+    if (mi) {
+        MiCard(modifier, cornerRadius = 20.dp, onClick = connect, showIndication = true,
+            pressFeedbackType = PressFeedbackType.Sink, content = content)
+    } else {
+        Card(modifier.clickable(onClick = connect), shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            content = content)
+    }
+}
+
+@Composable
+private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> Unit) {
+    val mi = useMiuix
+    val enabled = action != HostAction.CHECKING
+    val content: @Composable RowScope.() -> Unit = {
+        if (mi) {
+            val symbol = when (action) {
+                HostAction.CHECKING, HostAction.RETRY -> MiuixIcons.Symbol.Refresh
+                HostAction.PAIR -> MiuixIcons.Symbol.Key
+                HostAction.START, HostAction.RESUME -> MiuixIcons.Symbol.Play
+                HostAction.APPS -> MiuixIcons.Symbol.GridView
+            }
+            val colors = MiuixTheme.colorScheme
+            MiIcon(rememberSymbolPainter(symbol, defaultSize = 18.dp), null, tint = when {
+                !enabled -> colors.disabledOnSecondaryVariant
+                action == HostAction.APPS -> colors.onSecondaryVariant
+                else -> colors.primary
+            })
+        } else {
+            val icon = when (action) {
+                HostAction.CHECKING, HostAction.RETRY -> R.drawable.ic_m3_restart
+                HostAction.PAIR -> R.drawable.ic_m3_key
+                HostAction.START, HostAction.RESUME -> R.drawable.ic_m3_play_arrow
+                HostAction.APPS -> R.drawable.ic_m3_more_vert
+            }
+            Icon(painterResource(icon), null, Modifier.size(18.dp))
+        }
+        Text(stringResource(action.label).trim(), Modifier.padding(start = if (mi) 6.dp else 8.dp),
+            style = if (mi) MiuixTheme.textStyles.body2.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                else MaterialTheme.typography.labelLarge,
+            color = when {
+                !mi -> Color.Unspecified
+                enabled -> MiuixTheme.colorScheme.onSecondaryVariant
+                else -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
+            },
+            textAlign = TextAlign.Center)
+    }
+    val button = modifier.fillMaxHeight()
+    when {
+        mi -> MiButton(onClick, button, enabled = enabled,
+            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp), content = content)
+        action == HostAction.APPS -> OutlinedButton(onClick, button, content = content)
+        else -> Button(onClick, button, enabled = enabled, content = content)
+    }
+}

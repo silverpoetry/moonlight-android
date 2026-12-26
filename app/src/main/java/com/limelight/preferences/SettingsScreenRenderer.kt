@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,22 +57,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.components.LocalBackdrop
 import com.limelight.ui.compose.components.MiCategoryIcon
-import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MiSearch
+import com.limelight.ui.compose.components.MiSectionTitle
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
@@ -86,7 +89,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -276,7 +278,7 @@ class SettingsScreenRenderer(
         val title = section?.title?.toString() ?: if (wide) stringResource(R.string.settings_featured_settings) else root
         val detail: @Composable () -> Unit = {
             MiPage(title, list.canScrollBackward, onBack = if (wide) null else back,
-                fixedTitle = wide, gutter = if (wide) (windowWidth * .044f).coerceIn(24.dp, 64.dp) else 14.dp) { modifier, padding ->
+                fixedTitle = wide, gutter = if (wide) (windowWidth * .044f).coerceIn(24.dp, 64.dp) else 12.dp) { modifier, padding ->
                 val reveal = remember(pageKey) { Animatable(if (wide) 0f else 1f) }
                 LaunchedEffect(reveal) { reveal.animateTo(1f, GlassMotion.navShowHide()) }
                 LazyColumn(
@@ -307,7 +309,7 @@ class SettingsScreenRenderer(
         Row(Modifier.fillMaxSize()) {
             val width = (windowWidth * .35f).coerceIn(270.dp, 432.dp)
             Box(Modifier.width(width)) {
-                MiPage(root, rail.canScrollBackward, back, gutter = 18.dp) { modifier, padding ->
+                MiPage(root, rail.canScrollBackward, back) { modifier, padding ->
                     SettingsSectionRail(state, rail, modifier.imePadding(), padding)
                 }
             }
@@ -485,7 +487,7 @@ class SettingsScreenRenderer(
                 SettingsGroup(
                     group = group,
                     compact = true,
-                    showIcons = !mi,
+                    showIcons = true,
                     modifier = Modifier.settingsContent(
                         testTag = if (index == 0) FEATURED_TEST_TAG else null,
                     ),
@@ -621,16 +623,16 @@ class SettingsScreenRenderer(
                         result.row.valueText?.toString()?.contains(query, ignoreCase = true) == true
                 }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (useMiuix) 6.dp else 8.dp)) {
             if (useMiuix) {
-                SmallTitle(stringResource(R.string.settings_search_results), insideMargin = PaddingValues(start = 16.dp, top = 4.dp))
+                MiSectionTitle(stringResource(R.string.settings_search_results))
             } else Text(
                 text = stringResource(R.string.settings_search_results),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
-            val styleMatch = listOf(R.string.interface_style, R.string.floating_navigation,
+            val styleMatch = listOf(R.string.interface_style, R.string.interface_scale, R.string.floating_navigation,
                 R.string.navigation_blur, R.string.nav_appearance).map { stringResource(it) }
                 .plus(listOf("Miuix", "Material 3")).any {
                     it.filterNot(Char::isWhitespace).contains(query.filterNot(Char::isWhitespace), ignoreCase = true)
@@ -737,10 +739,10 @@ class SettingsScreenRenderer(
     ) {
         Column(
             modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (useMiuix) 6.dp else 8.dp),
         ) {
             if (useMiuix) {
-                SmallTitle(stringResource(group.titleRes), insideMargin = PaddingValues(start = 16.dp, top = 4.dp))
+                MiSectionTitle(stringResource(group.titleRes))
             } else Text(
                 text = stringResource(group.titleRes),
                 style = MaterialTheme.typography.titleSmall,
@@ -910,7 +912,7 @@ class SettingsScreenRenderer(
         val title = row.title.toString().trim()
         val tag = Modifier.testTag(ROW_TEST_TAG_PREFIX + row.id)
         val icon: (@Composable () -> Unit)? = if (showIcon && row.iconRes != 0) {
-            { MiGlyph(row.iconRes, modifier = Modifier.padding(end = 4.dp)) }
+            { MiCategoryIcon(row.iconRes, shortcut = true) }
         } else null
         val value = row.valueText?.toString()?.trim()?.takeIf { row.hasValueControl() && it.isNotEmpty() }
         val summary = contextLabel ?: row.summary?.toString()?.trim()?.takeUnless {
@@ -951,16 +953,30 @@ class SettingsScreenRenderer(
                     if (choice.value != row.selectedChoiceValue) listener?.onInlineChoiceChanged(row.id, choice.value)
                 },
             )
-            else -> {
-                val inline = value != null && value.length <= 18 && LocalConfiguration.current.fontScale < 1.4f
+            value == null -> ArrowPreference(
+                title = title, summary = summary, startAction = icon, modifier = tag, enabled = row.isEnabled,
+                onClick = { listener?.onItemRequested(row.id) },
+            )
+            else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Reserve the Miuix row insets, optional tile and arrow. BasicComponent
+                // caps the end action at 60% of the space remaining after the leading icon.
+                val measurer = rememberTextMeasurer()
+                val styles = MiuixTheme.textStyles
+                val titleWidth = measurer.measure(title, styles.headline1.copy(fontWeight = FontWeight.Medium)).size.width
+                val valueWidth = measurer.measure(value, styles.body2).size.width
+                val density = LocalDensity.current
+                val reserved = if (icon == null) 40.dp else 82.dp
+                val available = constraints.maxWidth - with(density) { reserved.roundToPx() }
+                val endWidth = valueWidth + with(density) { 18.dp.roundToPx() }
+                val inline = '\n' !in value && endWidth <= available * 6 / 10 && titleWidth + endWidth <= available
                 ArrowPreference(
                     title = title, startAction = icon, modifier = tag, enabled = row.isEnabled,
-                    summary = if (inline || value == null) summary else listOfNotNull(summary, value).joinToString("\n"),
+                    summary = if (inline) summary else listOfNotNull(summary, value).joinToString("\n"),
                     endActions = {
-                        if (inline) MiText(value.orEmpty(), style = MiuixTheme.textStyles.body2,
-                            color = if (row.isEnabled) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        if (inline) MiText(value, style = styles.body2,
+                            color = if (row.isEnabled) MiuixTheme.colorScheme.onSurfaceVariantActions
                                 else MiuixTheme.colorScheme.disabledOnSurface,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     },
                     onClick = { listener?.onItemRequested(row.id) },
                 )
@@ -1148,9 +1164,9 @@ class SettingsScreenRenderer(
     ) {
         Column(
             modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (useMiuix) 6.dp else 8.dp),
         ) {
-            if (!useMiuix) Text(
+            if (useMiuix) MiSectionTitle(stringResource(titleRes)) else Text(
                 text = stringResource(titleRes),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
@@ -1160,11 +1176,8 @@ class SettingsScreenRenderer(
                 entries.forEachIndexed { position, indexed ->
                     SectionNavigationRow(
                         title = indexed.value.title.toString(),
-                        supportingText = stringResource(
-                            SettingsPresentationCatalog.summaryForSection(
-                                indexed.value.id,
-                            ),
-                        ),
+                        supportingText = SettingsPresentationCatalog.summaryForSection(indexed.value.id)
+                            .takeIf { it != 0 }?.let { stringResource(it) }.orEmpty(),
                         iconRes = indexed.value.iconRes,
                         selected = indexed.index == selectedSectionIndex,
                         testTag = SECTION_CARD_TEST_TAG_PREFIX + indexed.value.id,
@@ -1204,14 +1217,13 @@ class SettingsScreenRenderer(
                 BasicComponent(
                     title = title.trim(), startAction = icon, modifier = row.background(highlight),
                     titleColor = BasicComponentDefaults.titleColor(if (selected) colors.primary else colors.onSurface),
-                    summary = supportingText.trim().takeIf {
-                        iconRes == R.drawable.ic_m3_tune && it.isNotBlank() && LocalConfiguration.current.fontScale <= 1.15f
-                    },
-                    onClick = onClick, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    summary = supportingText.trim().takeIf { iconRes == R.drawable.ic_m3_tune && it.isNotBlank() },
+                    onClick = onClick,
                 )
             } else {
                 ArrowPreference(
                     title = title.trim(), startAction = icon, modifier = row,
+                    summary = supportingText.trim().takeIf { it.isNotEmpty() && it != title.trim() },
                     onClick = onClick,
                 )
             }

@@ -368,7 +368,7 @@ class ApplicationScreenRenderer(
                 else -> LazyVerticalGrid(
                     columns = columns, state = grid, modifier = modifier.imePadding(), contentPadding = padding,
                     overscrollEffect = null, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (search) item(span = { GridItemSpan(maxLineSpan) }) {
                         MiSearch(query, stringResource(R.string.apps_search)) { query = it }
@@ -406,8 +406,8 @@ class ApplicationScreenRenderer(
                     .alpha(if (hidden) .45f else 1f)) {
                     Artwork(app, adapter, compact = true) { artwork = it }
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MiText(name, style = MiuixTheme.textStyles.headline1,
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MiText(name, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (running || hidden) {
                         MiText(stringResource(if (running) R.string.applist_menu_status_running else R.string.app_hidden_label),

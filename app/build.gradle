@@ -23,8 +23,8 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        versionName = "12.1-261226.7"
-        versionCode = 331
+        versionName = "12.1-261226.8"
+        versionCode = 332
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
     }

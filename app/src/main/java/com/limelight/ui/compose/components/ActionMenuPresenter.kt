@@ -6,7 +6,6 @@ import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -88,7 +87,6 @@ class ActionMenuPresenter(private val context: Context) {
                                             startAction = if (action.iconRes == 0) null else {
                                                 { MiGlyph(action.iconRes, modifier = Modifier.padding(end = 6.dp), tint = color) }
                                             },
-                                            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                                             onClick = {
                                                 if (panel.isShowing()) {
                                                     panel.dismiss()

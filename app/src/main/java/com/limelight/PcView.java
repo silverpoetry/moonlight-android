@@ -4,8 +4,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.video.AndroidDecoderCrashStore;
@@ -1450,16 +1450,15 @@ public class PcView extends BaseActivity {
             return;
         }
         ArrayList<HostRuntimeSnapshot> hosts = new ArrayList<>();
-        Map<String, RecentStreamSession> sessions = new HashMap<>();
+        Set<String> resumableHosts = new HashSet<>();
         for (int index = 0; index < pcGridAdapter.getCount(); index++) {
             ComputerObject computer =
                     (ComputerObject) pcGridAdapter.getItem(index);
             HostRuntimeSnapshot snapshot = computer.getSnapshot();
             hosts.add(snapshot);
             String hostId = snapshot.getRecord().getIdentity().getId().getValue();
-            RecentStreamSession session = streamLauncher == null ? null : streamLauncher.findRecentSession(hostId);
-            if (session != null) {
-                sessions.put(hostId, session);
+            if (streamLauncher != null && streamLauncher.findRecentSession(hostId) != null) {
+                resumableHosts.add(hostId);
             }
         }
         // The manager reports its persisted host count before it publishes
@@ -1470,8 +1469,7 @@ public class PcView extends BaseActivity {
         hostScreenRenderer.updateHosts(
                 hosts,
                 showEmptyState,
-                sessions,
-                streamLauncher == null ? null : streamLauncher.lastHostId(),
+                resumableHosts,
                 managerInitializationFailed);
     }
 

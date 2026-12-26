@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limelight.ui.compose.components.MiGlyph
+import com.limelight.ui.compose.components.MiSectionTitle
 import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
@@ -34,7 +35,6 @@ import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -43,7 +43,7 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 @Composable
 internal fun GameMenuSectionLabel(text: String) {
     if (useMiuix) {
-        SmallTitle(text, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp))
+        MiSectionTitle(text)
         return
     }
     Text(
@@ -153,7 +153,7 @@ internal fun GameMenuActionRow(
     }
 }
 
-private val PanelInsets = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+private val PanelInsets = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 
 @Composable
 internal fun GameMenuListCard(content: @Composable ColumnScope.() -> Unit) {

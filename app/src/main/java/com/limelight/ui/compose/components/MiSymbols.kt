@@ -3,6 +3,7 @@ package com.limelight.ui.compose.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -11,6 +12,7 @@ import com.limelight.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -75,24 +77,37 @@ internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Sy
 
 /** Top-level settings use category symbols. Keep the action glyphs in the detail pages. */
 @Composable
-internal fun MiCategoryIcon(@DrawableRes id: Int) {
+internal fun MiCategoryIcon(@DrawableRes id: Int, shortcut: Boolean = false) {
     val symbol = with(MiuixIcons.Symbol) {
         when (id) {
-            R.drawable.ic_m3_display -> Video
+            R.drawable.ic_m3_display -> if (shortcut) Tv else Video
             R.drawable.ic_m3_volume_up -> SoundVibration
-            R.drawable.ic_m3_mouse -> KeyboardMouseSharing
+            R.drawable.ic_m3_mouse -> if (shortcut) Mouse else KeyboardMouseSharing
             R.drawable.ic_m3_download -> File
             R.drawable.ic_m3_cast -> ScreenMirroring
             R.drawable.ic_m3_palette -> SystemPersonalization
             else -> miSymbol(id)
         }
     }
-    Icon(
-        painter = rememberSymbolPainter(symbol, weight = SymbolWeights.Medium),
-        contentDescription = null,
-        modifier = Modifier.padding(end = 4.dp).size(24.dp),
-        tint = MiuixTheme.colorScheme.onSurfaceSecondary,
-    )
+    // HyperOS uses fixed category colours in both themes. Only the settings index gets a tile.
+    val tile = when (id) {
+        R.drawable.ic_m3_display -> if (shortcut) Color(0xFF8F9FB6) else Color(0xFFFFAB1A)
+        R.drawable.ic_m3_fps, R.drawable.ic_m3_download -> Color(0xFFFFAB1A)
+        R.drawable.ic_m3_volume_up -> Color(0xFFFF505D)
+        R.drawable.ic_m3_grid_view, R.drawable.ic_m3_palette, R.drawable.ic_m3_content_copy -> Color(0xFF7964FA)
+        R.drawable.ic_m3_speed, R.drawable.ic_m3_gamepad, R.drawable.ic_m3_security -> Color(0xFF31C57B)
+        R.drawable.ic_m3_mouse, R.drawable.ic_m3_cast, R.drawable.ic_m3_backup -> Color(0xFF3482FF)
+        else -> Color(0xFF8F9FB6)
+    }
+    Box(
+        Modifier.padding(end = 6.dp).size(28.dp).squircleSurface(color = tile, cornerRadius = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = rememberSymbolPainter(symbol, weight = SymbolWeights.Medium),
+            contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.White,
+        )
+    }
 }
 
 @Composable
