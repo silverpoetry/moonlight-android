@@ -37,7 +37,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limelight.R
 import com.limelight.shortcuts.GameMenuShortcutIds
 import com.limelight.ui.compose.theme.useMiuix
@@ -104,7 +103,8 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                 }
             },
         ) {
-            val keyWidth = with(LocalDensity.current) { maxOf(52.dp, 14.sp.toDp() * 3.5f + 6.dp) }
+            val keySize = menuTextStyle(MenuType.Control).fontSize
+            val keyWidth = with(LocalDensity.current) { maxOf(52.dp, keySize.toDp() * 3.5f + 6.dp) }
             val keys = remember(selectedTab) {
                 when (selectedTab) {
                     0 -> fullKeyboardKeys()
@@ -170,7 +170,8 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                             MenuText(
                                 chordLabel.ifEmpty { getString(R.string.keyboard_chord_value_hint) },
                                 Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                                detail = chordLabel.isEmpty(), textAlign = TextAlign.Center,
+                                type = if (chordLabel.isEmpty()) MenuType.Summary else MenuType.Control,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
@@ -186,7 +187,7 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
                                     showToast(R.string.keyboard_maximum_keys)
                                 }
                             }) {
-                                MenuText(item.label, textAlign = TextAlign.Center)
+                                MenuText(item.label, type = MenuType.Control, textAlign = TextAlign.Center)
                             }
                         }
                     }

@@ -108,8 +108,8 @@ internal fun LazyGridScope.menuPresets(entries: List<GameMenuQuickBean>, select:
     items(entries, key = { "${it.name}:${it.desc}" }) { entry ->
         MenuTile({ select(entry) }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)) {
-                MenuText(entry.name)
-                if (!entry.desc.isNullOrBlank() && entry.desc != entry.name) MenuText(entry.desc, detail = true)
+                MenuText(entry.name, type = MenuType.Tile)
+                if (!entry.desc.isNullOrBlank() && entry.desc != entry.name) MenuText(entry.desc, type = MenuType.Summary)
             }
         }
     }

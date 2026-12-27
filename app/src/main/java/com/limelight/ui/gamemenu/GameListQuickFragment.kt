@@ -78,9 +78,9 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
         ) {
             GameMenuList {
                 if (shortcuts.isEmpty()) item {
-                    GameMenuSectionLabel(stringResource(R.string.game_menu_shortcuts_empty))
+                    GameMenuHint(stringResource(R.string.game_menu_shortcuts_empty))
                 } else item {
-                    GameMenuSectionLabel(stringResource(R.string.game_menu_shortcuts_hint))
+                    GameMenuHint(stringResource(R.string.game_menu_shortcuts_hint))
                     GameMenuListCard {
                         shortcuts.forEach { shortcut ->
                             ShortcutRow(shortcut, onDelete = { pendingDelete = shortcut })
@@ -136,7 +136,7 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
         ) {
             MenuText(title, Modifier.weight(1f).padding(vertical = 6.dp))
             if (keys.isNotBlank()) {
-                MenuText(keys, Modifier.weight(1f), detail = true, textAlign = TextAlign.End)
+                MenuText(keys, Modifier.weight(1f), type = MenuType.Summary, textAlign = TextAlign.End)
             }
             if (shortcut.isEditable) {
                 val label = stringResource(R.string.keyboard_delete)

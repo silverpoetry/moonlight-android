@@ -1,11 +1,15 @@
 package com.limelight.ui.gamemenu
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,17 +43,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.limelight.R
 import com.limelight.settings.ui.GameMenuCardLayout
 import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -174,9 +181,11 @@ internal class GameMenuComposeRenderer(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    MenuTitle(stringResource(R.string.game_menu_title))
-                }
+                MenuText(
+                    stringResource(R.string.game_menu_title),
+                    Modifier.weight(1f).padding(start = MenuLayout.inset),
+                    MenuType.PanelTitle,
+                )
                 MenuText(
                     text = if (state.menuState.batteryPercent ==
                         GameMenuState.UNKNOWN_BATTERY_PERCENT
@@ -188,7 +197,8 @@ internal class GameMenuComposeRenderer(
                             state.menuState.batteryPercent,
                         )
                     },
-                    detail = true,
+                    modifier = Modifier.padding(end = MenuLayout.inset),
+                    type = MenuType.Summary,
                 )
             }
 
@@ -196,7 +206,7 @@ internal class GameMenuComposeRenderer(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MenuText(
+                GameMenuSectionLabel(
                     text = stringResource(R.string.game_menu_quick_actions_title),
                     modifier = Modifier.weight(1f),
                 )
@@ -249,7 +259,7 @@ internal class GameMenuComposeRenderer(
                 )
             }
 
-            MenuText(stringResource(R.string.game_menu_input_controls_title))
+            GameMenuSectionLabel(stringResource(R.string.game_menu_input_controls_title))
             NavigationGroup(
                 entries = listOf(
                     NavigationEntry(R.id.bt_touch_list, R.string.game_menu_section_mouse_touch, R.drawable.ic_m3_mouse),
@@ -258,7 +268,6 @@ internal class GameMenuComposeRenderer(
                     NavigationEntry(R.id.bt_virtual_view, R.string.game_menu_section_virtual_controls, R.drawable.ic_m3_gamepad),
                 ),
             )
-
         }
     }
 
@@ -269,34 +278,55 @@ internal class GameMenuComposeRenderer(
         visible: Boolean,
     ) {
         if (cards.isEmpty()) {
-            Text(
-                text = stringResource(
+            GameMenuHint(
+                stringResource(
                     if (visible) R.string.game_menu_customize_visible_empty
                     else R.string.game_menu_customize_hidden_empty,
                 ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val minTile = with(LocalDensity.current) { maxOf(62.dp, 12.sp.toDp() * 5.25f) }
+            val density = LocalDensity.current
+            val style = menuTextStyle(MenuType.Tile)
+            val minTile = with(density) { maxOf(62.dp, style.fontSize.toDp() * 4.5f) }
             val columns = ((maxWidth + ACTION_GRID_HORIZONTAL_SPACING) /
                 (minTile + ACTION_GRID_HORIZONTAL_SPACING)).toInt().coerceIn(1, 4)
-            ActionCells(state, cards, visible, columns)
+            // A single shared row pitch keeps long-press reorder aligned with the drawn grid.
+            // Reserve a second line only if a label actually wraps at the narrowest cell width.
+            val gap = with(density) { ACTION_GRID_HORIZONTAL_SPACING.roundToPx() }
+            val cellWidth = ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(1)
+            val measurer = rememberTextMeasurer(cacheSize = 32)
+            val labelHeight = cards.maxOf { card ->
+                measurer.measure(
+                    card.label, style, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    constraints = Constraints(maxWidth = cellWidth),
+                ).size.height
+            }
+            val tileHeight = with(density) {
+                (MenuLayout.target.roundToPx() + TILE_LABEL_GAP.roundToPx() + labelHeight).toDp()
+            }
+            ActionCells(state, cards, visible, columns, tileHeight)
         }
     }
 
     @Composable
-    private fun ActionCells(state: RenderState, cards: List<MenuCard>, visible: Boolean, columns: Int) {
+    private fun ActionCells(
+        state: RenderState,
+        cards: List<MenuCard>,
+        visible: Boolean,
+        columns: Int,
+        tileHeight: Dp,
+    ) {
         var dragState by remember(visible, columns) {
             mutableStateOf<CardDragState?>(null)
         }
         val haptics = LocalHapticFeedback.current
         val density = LocalDensity.current
         val rowCount = (cards.size + columns - 1) / columns
-        val tileHeight = with(density) { 54.dp + 16.sp.toDp() * 2 }
-        val gridHeight = tileHeight * rowCount +
-            ACTION_GRID_VERTICAL_SPACING * (rowCount - 1)
+        val gridHeight = with(density) {
+            (tileHeight.roundToPx() * rowCount + ACTION_GRID_VERTICAL_SPACING.roundToPx() * (rowCount - 1)).toDp()
+        }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -417,6 +447,7 @@ internal class GameMenuComposeRenderer(
         } else {
             Modifier
         }
+        val press = remember { MutableInteractionSource() }
         val active = isCardActive(state.menuState, card.viewId)
         Column(
             modifier = modifier
@@ -425,41 +456,44 @@ internal class GameMenuComposeRenderer(
                     translationX = dragOffset.x
                     translationY = dragOffset.y
                 }
-                .then(editGesture),
+                .then(editGesture)
+                .combinedClickable(
+                    interactionSource = press,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = {
+                        if (editing) {
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.SegmentTick,
+                            )
+                            toggleCardVisibility(card, visible)
+                        } else {
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.VirtualKey,
+                            )
+                            listener?.onActionRequested(
+                                card.viewId,
+                                card.shortcutEntry,
+                                card.dismissesMenuBeforeExecution,
+                            )
+                        }
+                    },
+                    onLongClick = if (!editing && card.viewId == R.id.btn_performance) {
+                        { listener?.onActionLongPressed(card.viewId) }
+                    } else null,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(TILE_LABEL_GAP),
         ) {
             Box {
                 Surface(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(MenuLayout.target)
                         .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = {
-                                if (editing) {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.SegmentTick,
-                                    )
-                                    toggleCardVisibility(card, visible)
-                                } else {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.VirtualKey,
-                                    )
-                                    listener?.onActionRequested(
-                                        card.viewId,
-                                        card.shortcutEntry,
-                                        card.dismissesMenuBeforeExecution,
-                                    )
-                                }
-                            },
-                            onLongClick = if (!editing && card.viewId == R.id.btn_performance) {
-                                { listener?.onActionLongPressed(card.viewId) }
-                            } else null,
-                        ),
+                        .indication(press, LocalIndication.current),
                     shape = CircleShape,
                     color = if (useMiuix) {
-                        if (active && !editing) MiuixTheme.colorScheme.tertiaryContainer
-                        else MiuixTheme.colorScheme.surfaceContainer
+                        MiuixTheme.colorScheme.surfaceContainer
                     } else if (active && !editing) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -485,7 +519,8 @@ internal class GameMenuComposeRenderer(
                     Surface(
                         modifier = Modifier.align(Alignment.TopEnd).size(18.dp),
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = if (useMiuix) MiuixTheme.colorScheme.surfaceContainerHighest
+                            else MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Icon(
                             painter = painterResource(
@@ -493,18 +528,18 @@ internal class GameMenuComposeRenderer(
                                 else R.drawable.ic_m3_add,
                             ),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = if (useMiuix) MiuixTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(2.dp),
                         )
                     }
                 }
             }
-            Text(
+            MenuText(
                 text = card.label,
-                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
+                type = MenuType.Tile,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -580,17 +615,24 @@ internal class GameMenuComposeRenderer(
     private fun NavigationGroup(entries: List<NavigationEntry>) {
         GameMenuListCard {
             entries.forEach { entry ->
-                GameMenuActionRow(
-                    title = stringResource(entry.titleRes),
-                    iconRes = entry.iconRes,
-                    onClick = { listener?.onActionRequested(entry.viewId, null, false) },
-                    trailing = {
+                val title = stringResource(entry.titleRes)
+                val open: () -> Unit = { listener?.onActionRequested(entry.viewId, null, false) }
+                if (useMiuix) {
+                    ArrowPreference(
+                        title = title,
+                        startAction = {
+                            MiGlyph(entry.iconRes, Modifier.padding(end = 4.dp),
+                                size = 22.dp, tint = MiuixTheme.colorScheme.onSurfaceSecondary)
+                        },
+                        insideMargin = PaddingValues(horizontal = MenuLayout.inset, vertical = 8.dp),
+                        onClick = open,
+                    )
+                } else {
+                    GameMenuActionRow(title, entry.iconRes, open) {
                         Icon(painterResource(R.drawable.ic_m3_chevron_right), null,
-                            Modifier.size(MenuLayout.icon),
-                            tint = if (useMiuix) MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                else MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                )
+                            Modifier.size(MenuLayout.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
@@ -608,6 +650,7 @@ internal class GameMenuComposeRenderer(
 
     private companion object {
         val ACTION_GRID_HORIZONTAL_SPACING = 6.dp
-        val ACTION_GRID_VERTICAL_SPACING = 6.dp
+        val ACTION_GRID_VERTICAL_SPACING = 12.dp
+        val TILE_LABEL_GAP = 5.dp
     }
 }

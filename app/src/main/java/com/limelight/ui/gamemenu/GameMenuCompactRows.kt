@@ -20,7 +20,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.components.MoonlightStepSlider
 import com.limelight.ui.compose.components.MoonlightSwitch
@@ -49,49 +47,7 @@ import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.RadioButton as MiRadio
 import top.yukonga.miuix.kmp.basic.Slider as MiSlider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-private fun menuTextStyle(detail: Boolean) = when {
-    useMiuix -> MiuixTheme.textStyles.main
-    detail -> MaterialTheme.typography.bodySmall
-    else -> MaterialTheme.typography.bodyMedium
-}.copy(
-    fontSize = if (detail) 12.sp else 14.sp,
-    lineHeight = if (detail) 16.sp else 20.sp,
-)
-
-@Composable
-internal fun MenuText(
-    text: String,
-    modifier: Modifier = Modifier,
-    detail: Boolean = false,
-    color: Color = Color.Unspecified,
-    textAlign: TextAlign = TextAlign.Start,
-) {
-    val tint = when {
-        color != Color.Unspecified -> color
-        useMiuix -> if (detail) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface
-        else -> if (detail) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-    }
-    val style = menuTextStyle(detail)
-    if (useMiuix) MiText(text, modifier, tint, style = style, textAlign = textAlign)
-    else Text(text, modifier, tint, style = style, textAlign = textAlign)
-}
-
-@Composable
-internal fun GameMenuSectionLabel(text: String) {
-    MenuText(text, Modifier.padding(horizontal = MenuLayout.inset, vertical = 5.dp), detail = true)
-}
-
-@Composable
-private fun RowScope.RowLabel(title: String, summary: String?) {
-    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-        MenuText(title)
-        if (!summary.isNullOrBlank()) MenuText(summary, detail = true)
-    }
-}
 
 @Composable
 internal fun GameMenuSelectableRow(
@@ -99,6 +55,7 @@ internal fun GameMenuSelectableRow(
     summary: String,
     selected: Boolean,
     onClick: () -> Unit,
+    leading: @Composable (Color) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -110,8 +67,16 @@ internal fun GameMenuSelectableRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!useMiuix) RadioButton(selected, onClick = null)
-        RowLabel(title, summary)
+        val accent = if (useMiuix) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
+        if (useMiuix) leading(if (selected) accent else MiuixTheme.colorScheme.onSurfaceSecondary)
+        else RadioButton(selected, onClick = null)
+        Column(
+            Modifier.weight(1f).padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            MenuText(title, color = if (selected) accent else Color.Unspecified)
+            MenuText(summary, type = MenuType.Summary)
+        }
         if (useMiuix) MiRadio(selected, onClick = null, modifier = Modifier.clearAndSetSemantics {})
     }
 }
@@ -121,7 +86,6 @@ internal fun GameMenuActionRow(
     title: String,
     iconRes: Int,
     onClick: () -> Unit,
-    summary: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
@@ -132,7 +96,7 @@ internal fun GameMenuActionRow(
     ) {
         if (useMiuix) MiGlyph(iconRes, size = MenuLayout.icon)
         else Icon(painterResource(iconRes), null, Modifier.size(MenuLayout.icon), MaterialTheme.colorScheme.primary)
-        RowLabel(title, summary)
+        MenuText(title, Modifier.weight(1f).padding(vertical = 8.dp))
         trailing?.invoke(this)
     }
 }
@@ -161,7 +125,7 @@ internal fun GameMenuControlGroup(
     largestValue: String = "300",
     content: @Composable SliderColumns.() -> Unit,
 ) {
-    val style = menuTextStyle(false)
+    val style = menuTextStyle(MenuType.Control)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     fun width(text: String): Dp = with(density) {
@@ -219,9 +183,9 @@ internal fun SliderColumns.GameMenuSliderRow(
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MenuText(label, if (inline) Modifier.width(labelWidth) else Modifier.weight(1f))
+                MenuText(label, if (inline) Modifier.width(labelWidth) else Modifier.weight(1f), MenuType.Control)
                 if (inline) slider(Modifier.weight(1f))
-                MenuText(readout, if (inline) Modifier.width(valueWidth) else Modifier, textAlign = TextAlign.End)
+                MenuText(readout, if (inline) Modifier.width(valueWidth) else Modifier, MenuType.Control, textAlign = TextAlign.End)
             }
             if (!inline) slider(Modifier.fillMaxWidth())
         }

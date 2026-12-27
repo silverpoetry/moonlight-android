@@ -2,26 +2,34 @@ package com.limelight.ui.gamemenu
 
 import android.content.res.Configuration
 import android.view.WindowManager
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.settings.android.InterfaceStyle
@@ -98,6 +106,71 @@ class GameMenuDialogTest {
                 panel.dismissNow()
             }
         }
+    }
+
+    private fun textSize(id: Int, heading: Boolean = false): Float {
+        val label = hasText(rule.activity.getString(id))
+        val results = mutableListOf<TextLayoutResult>()
+        val matcher = if (heading) label and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) else label
+        rule.onNode(matcher, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single().layoutInput.style.fontSize.value
+    }
+
+    @Test
+    fun menuLabelsRespectHierarchyAndTriggerTheirTileAction() {
+        show(GameMenuFragment())
+        val panel = textSize(R.string.game_menu_title, heading = true)
+        val section = textSize(R.string.game_menu_quick_actions_title, heading = true)
+        val tile = textSize(R.string.game_menu_action_performance)
+        assertTrue(panel > section && section >= tile && tile >= 14f)
+        val stats = rule.activity.getString(R.string.game_menu_action_performance)
+        rule.onNodeWithText(stats).assertHasClickAction().performScrollTo()
+        rule.onNodeWithText(stats, useUnmergedTree = true).performTouchInput { click() }
+        rule.onNodeWithText(stats).performTouchInput { longClick() }
+        rule.runOnIdle {
+            assertEquals(1, events.count { it == "showHUD" })
+            assertEquals(1, events.count { it == "switchHUD" })
+        }
+        val mouse = rule.onNodeWithText(rule.activity.getString(R.string.game_menu_section_mouse_touch))
+            .performScrollTo().assertIsDisplayed()
+        // The stream overlay uses neutral glyphs even though the settings index has coloured tiles.
+        val pixels = mouse.captureToImage().toPixelMap()
+        var coloured = 0
+        for (y in 0 until pixels.height step 2) {
+            for (x in 0 until pixels.width step 2) {
+                val c = pixels[x, y]
+                if (maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) > .12f) coloured++
+            }
+        }
+        assertTrue("Unexpected category colour in the shortcut menu", coloured < 5)
+        mouse.performClick()
+        val page = textSize(R.string.game_menu_pointer_title, heading = true)
+        val option = textSize(R.string.mouse_mode_multitouch)
+        val summary = textSize(R.string.game_menu_pointer_direct_touch_summary)
+        assertTrue(panel > page && page > option && option > summary)
+    }
+
+    @Test
+    fun editingMovesTheWholeTileByOneColumnAndSavesWithoutLaunchingIt() {
+        show(GameMenuFragment())
+        val edit = rule.onNodeWithContentDescription(rule.activity.getString(R.string.game_menu_customize))
+        edit.performClick()
+        fun tile(id: Int) = rule.onNodeWithText(rule.activity.getString(id))
+        val first = tile(R.string.game_menu_action_disconnect)
+        val next = tile(R.string.game_menu_action_quit_stream)
+        val old = first.fetchSemanticsNode().boundsInRoot.center
+        val target = next.fetchSemanticsNode().boundsInRoot.center
+        first.performTouchInput {
+            down(center)
+            advanceEventTime(750)
+            moveBy(target - old)
+            up()
+        }
+        rule.waitForIdle()
+        assertTrue((first.fetchSemanticsNode().boundsInRoot.center - target).getDistance() <= 2f)
+        edit.performClick()
+        rule.runOnIdle { assertEquals(1, events.count { it == "saveGameMenuCardLayout" }) }
     }
 
     @Test

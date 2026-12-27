@@ -21,26 +21,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limelight.R
 import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Icon as MiIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiIconButton
 import top.yukonga.miuix.kmp.basic.Surface as MiSurface
-import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -81,21 +76,11 @@ internal fun GameMenuComposePage(
                         Icon(painterResource(R.drawable.ic_m3_arrow_back), backLabel, Modifier.size(22.dp))
                     }
                 }
-                MenuTitle(title, Modifier.weight(1f))
+                MenuText(title, Modifier.weight(1f), MenuType.PageTitle)
                 action?.invoke()
             }
             content()
         }
-    }
-}
-
-@Composable
-internal fun MenuTitle(title: String, modifier: Modifier = Modifier) {
-    if (useMiuix) {
-        MiText(title, modifier = modifier, style = MiuixTheme.textStyles.headline1,
-            fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp)
-    } else {
-        Text(title, modifier, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -130,16 +115,7 @@ internal fun GamePanel(modifier: Modifier, content: @Composable () -> Unit) {
         RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     }
     if (useMiuix) {
-        val styles = MiuixTheme.textStyles
-        // Native tabs and drop-downs read their text sizes from the nearest theme.
-        MiuixTheme(textStyles = styles.copy(
-            headline1 = styles.headline1.copy(fontSize = 14.sp, lineHeight = 20.sp),
-            body1 = styles.body1.copy(fontSize = 13.sp, lineHeight = 18.sp),
-            body2 = styles.body2.copy(fontSize = 13.sp, lineHeight = 18.sp),
-            main = styles.main.copy(fontSize = 14.sp, lineHeight = 20.sp),
-        )) {
-            MiSurface(modifier = modifier, shape = shape, content = content)
-        }
+        MiSurface(modifier = modifier, shape = shape, content = content)
     } else {
         Surface(modifier = modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, content = content)
     }

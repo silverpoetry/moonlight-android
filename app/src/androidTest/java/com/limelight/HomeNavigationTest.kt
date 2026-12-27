@@ -422,7 +422,7 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun miuixShortListUsesSpareHeightAndLongListClearsTheFloatingBar() {
+    fun miuixFirstRowStaysNearTitleAndLastRowClearsTheFloatingBar() {
         val store = InterfaceStyleStore(rule.activity)
         val original = store.current
         val devices = List(12) { host("pc$it", "Desk $it", "192.0.2.${it + 1}") }
@@ -446,13 +446,14 @@ class HomeNavigationTest {
             }
             assertTopActions()
             val first = top()
+            val header = rule.onNodeWithTag("mi.topBar").getUnclippedBoundsInRoot()
+            val gap = rule.onNodeWithTag("host.row.pc0").getUnclippedBoundsInRoot().top - header.bottom
+            assertTrue("The expanded title owns the gap above the grid ($gap)", gap in 11.dp..13.dp)
             val grid = rule.onNodeWithTag("hosts.list")
             val bottom = rule.onNodeWithTag("home.glass")
-            val row = rule.onNodeWithTag("host.row.pc0").fetchSemanticsNode().boundsInRoot
-            val free = bottom.fetchSemanticsNode().boundsInRoot.top - row.bottom
-            rule.runOnIdle { list.value = list.value.copy(hosts = devices) }
-            if (grid.getUnclippedBoundsInRoot().let { it.bottom - it.top } >= 540.dp && free > row.height / 2) {
-                assertTrue("A single card should not be pinned to the list origin", first > top())
+            for (count in listOf(3, devices.size)) {
+                rule.runOnIdle { list.value = list.value.copy(hosts = devices.take(count)) }
+                assertEquals("Host count must not move the first row", first, top(), 1f)
             }
             grid.performScrollToKey("pc11")
             assertTopActions()

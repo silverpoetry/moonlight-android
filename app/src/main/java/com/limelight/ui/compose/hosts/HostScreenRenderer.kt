@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -131,21 +130,9 @@ internal fun HostScreen(state: HostListState, listener: HostScreenRenderer.Liste
     val list = rememberLazyGridState()
     val mi = useMiuix
     val showList = !state.initializationFailed && state.hosts.isNotEmpty()
-    val window = windowSizeDp()
-    val compact = mi && window.width < 600.dp
+    val compact = mi && windowSizeDp().width < 600.dp
     val gutter = if (compact) 12.dp else 20.dp
     val gap = 16.dp
-    // Share free space with the title only if all rows fit above the bottom bar.
-    val rows = if (mi && window.height >= 540.dp) {
-        val maxOffset = with(LocalDensity.current) {
-            (window.height * .12f).roundToPx()
-        }
-        remember(gap, maxOffset) {
-            Arrangement.spacedBy(gap, Alignment.Vertical { size, space ->
-                ((space - size) / 3).coerceIn(0, maxOffset)
-            })
-        }
-    } else Arrangement.spacedBy(gap)
     val refresh = { listener?.onRefreshRequested(); Unit }
     val add = { listener?.onAddComputerRequested(); Unit }
     val content: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
@@ -159,7 +146,7 @@ internal fun HostScreen(state: HostListState, listener: HostScreenRenderer.Liste
                 state = list,
                 contentPadding = padding,
                 horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalArrangement = rows,
+                verticalArrangement = Arrangement.spacedBy(gap),
                 overscrollEffect = if (mi) null else androidx.compose.foundation.rememberOverscrollEffect(),
             ) {
                 items(state.hosts, key = { it.record.identity.id.value }) { host ->
