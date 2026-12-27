@@ -3,7 +3,6 @@ package com.limelight.preferences
 import android.content.Context
 import android.view.View
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -86,12 +86,10 @@ import com.limelight.ui.compose.components.windowSizeDp
 import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.miuixGlassStyle
-import com.limelight.ui.compose.theme.miuixSelectionContent
-import com.limelight.ui.compose.theme.miuixSelectionFill
+import com.limelight.ui.compose.theme.miuixRailSelectionOverlay
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text as MiText
@@ -632,32 +630,42 @@ class SettingsScreenRenderer(
                     return@LazyColumn
                 }
             }
-            item(key = "rail:featured") {
-                PreferenceGroup {
-                    SectionNavigationRow(
-                        title = stringResource(R.string.settings_featured_settings),
-                        supportingText = state.profileSummary,
-                        iconRes = R.drawable.ic_m3_tune,
-                        selected = state.selectedSectionIndex == FEATURED_SECTION_INDEX,
-                        inRail = true,
-                        testTag = SECTION_CARD_TEST_TAG_PREFIX + ROOT_PAGE_KEY,
-                        onClick = {
-                            listener?.onSectionRequested(FEATURED_SECTION_INDEX, true)
-                        },
-                    )
+            val clusters = sectionClusters(state)
+            // Keep the selected row next to unselected rows on the same card, as in tablet Settings.
+            val featuredGroup = if (mi) clusters.firstOrNull {
+                it.group.titleRes == R.string.settings_category_stream
+            } else null
+            if (featuredGroup == null) {
+                item(key = "rail:featured") {
+                    PreferenceGroup { FeaturedNavigationRow(state) }
                 }
             }
-            sectionClusters(state).forEach { cluster ->
+            clusters.forEach { cluster ->
                 item(key = "rail:${cluster.group.id}") {
                     SectionNavigationGroup(
                         titleRes = cluster.group.titleRes,
                         entries = cluster.entries,
                         selectedSectionIndex = state.selectedSectionIndex,
                         inRail = true,
-                    )
+                    ) {
+                        if (cluster == featuredGroup) FeaturedNavigationRow(state)
+                    }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun FeaturedNavigationRow(state: RenderState) {
+        SectionNavigationRow(
+            title = stringResource(R.string.settings_featured_settings),
+            supportingText = state.profileSummary,
+            iconRes = R.drawable.ic_m3_tune,
+            selected = state.selectedSectionIndex == FEATURED_SECTION_INDEX,
+            inRail = true,
+            testTag = SECTION_CARD_TEST_TAG_PREFIX + ROOT_PAGE_KEY,
+            onClick = { listener?.onSectionRequested(FEATURED_SECTION_INDEX, true) },
+        )
     }
 
     @Composable
@@ -1092,6 +1100,7 @@ class SettingsScreenRenderer(
         selectedSectionIndex: Int,
         inRail: Boolean,
         modifier: Modifier = Modifier,
+        leadingRow: @Composable () -> Unit = {},
     ) {
         Column(
             modifier = modifier,
@@ -1104,6 +1113,7 @@ class SettingsScreenRenderer(
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
             PreferenceGroup {
+                leadingRow()
                 entries.forEachIndexed { position, indexed ->
                     SectionNavigationRow(
                         title = indexed.value.title.toString(),
@@ -1142,18 +1152,17 @@ class SettingsScreenRenderer(
             }
             val row = Modifier.fillMaxWidth().then(if (testTag == null) Modifier else Modifier.testTag(testTag))
             if (inRail) {
-                val colors = MiuixTheme.colorScheme
+                val overlay = miuixRailSelectionOverlay
                 val highlight by androidx.compose.animation.animateColorAsState(
-                    if (selected) miuixSelectionFill else miuixSelectionFill.copy(alpha = 0f),
+                    if (selected) overlay else overlay.copy(alpha = 0f),
                     animationSpec = GlassMotion.default(), label = "category",
                 )
                 BasicComponent(
                     title = title.trim(), startAction = icon,
-                    modifier = row.semantics { this.selected = selected }.background(highlight),
-                    titleColor = BasicComponentDefaults.titleColor(if (selected) miuixSelectionContent else colors.onSurface),
-                    summaryColor = BasicComponentDefaults.summaryColor(
-                        if (selected) colors.onSurface.copy(alpha = .73f) else colors.onSurfaceVariantSummary,
-                    ),
+                    modifier = row.semantics { this.selected = selected }.drawWithContent {
+                        drawContent()
+                        if (highlight.alpha > 0f) drawRect(highlight)
+                    },
                     summary = supportingText.trim().takeIf { iconRes == R.drawable.ic_m3_tune && it.isNotBlank() },
                     onClick = onClick,
                 )

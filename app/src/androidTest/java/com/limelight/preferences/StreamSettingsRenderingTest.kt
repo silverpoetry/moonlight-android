@@ -56,7 +56,7 @@ class StreamSettingsRenderingTest {
             if (wide) "section_gamepad" else "section_video_display")
         fun position() = anchor.fetchSemanticsNode().positionInRoot.y
         val expanded = headerHeight()
-        list.performScrollToIndex(if (wide) 3 else 2)
+        list.performScrollToIndex(2)
         val indexBefore = position()
         val compact = headerHeight()
         assertTrue("the test must have scrolled",

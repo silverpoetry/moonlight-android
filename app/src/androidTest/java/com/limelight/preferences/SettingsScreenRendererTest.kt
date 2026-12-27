@@ -3,6 +3,7 @@ package com.limelight.preferences
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isToggleable
@@ -74,13 +76,28 @@ class SettingsScreenRendererTest {
             assertTrue(compact < expanded)
             composeRule.runOnIdle { wide.value = true }
             val featured = composeRule.onNodeWithTag(SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX + "featured")
-            featured.assertIsSelected()
-            category.assertIsNotSelected()
+            assertEquals(
+                featured.fetchSemanticsNode().boundsInRoot.bottom,
+                category.fetchSemanticsNode().boundsInRoot.top,
+                1f,
+            )
+            fun checkRailColors(featuredSelected: Boolean) {
+                val selected = if (featuredSelected) featured else category
+                val inactive = if (featuredSelected) category else featured
+                val current = selected.assertIsSelected().captureToImage().toPixelMap()
+                val other = inactive.assertIsNotSelected().captureToImage().toPixelMap()
+                val fill = current[3, current.height / 2]
+                val card = other[3, other.height / 2]
+                val expected = if (card.green > .5f) 235f / 255f else 63f / 255f
+                assertEquals(expected, fill.red, .01f)
+                assertEquals(expected, fill.green, .01f)
+                assertEquals(expected, fill.blue, .01f)
+            }
+            checkRailColors(featuredSelected = true)
             composeRule.runOnIdle {
                 renderer.setContent(settings, settings.sections.indexOfFirst { it.id == "section_video_display" }, "720p", false)
             }
-            featured.assertIsNotSelected()
-            category.assertIsSelected()
+            checkRailColors(featuredSelected = false)
             rail.performScrollToIndex(2)
             composeRule.runOnIdle { wide.value = false }
             rail.assertDoesNotExist()

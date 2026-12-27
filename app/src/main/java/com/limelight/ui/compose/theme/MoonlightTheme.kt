@@ -33,16 +33,23 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
 
-// The rail sits on a card, the floating indicator on glass. Use the same
-// selection tint on both, independent of the neutral pressed state.
-internal val miuixSelectionFill: Color
-    @Composable get() = with(MiuixTheme.colorScheme) {
-        primary.copy(alpha = if (surface.luminance() < .5f) .32f else .17f)
-    }
+private val miuixDark: Boolean
+    @Composable get() = MiuixTheme.colorScheme.background.luminance() < .5f
 
-internal val miuixSelectionContent: Color
+// HyperOS applies miuix_preference_navigation_item_selected_color over the whole row.
+internal val miuixRailSelectionOverlay: Color
+    @Composable get() = if (miuixDark) Color(0x1FFFFFFF) else Color(0x14000000)
+
+// miuix_navigator_bottom_tab and miuix_navigator_bottom_tab_unchecked.
+internal val miuixSelectedTab: Color
+    @Composable get() = if (miuixDark) Color(0xF2FFFFFF) else Color.Black
+
+internal val miuixUnselectedTab: Color
+    @Composable get() = if (miuixDark) Color(0x80FFFFFF) else Color(0x66000000)
+
+internal val miuixHostActionContent: Color
     @Composable get() = with(MiuixTheme.colorScheme) {
-        lerp(primary, onSurface, if (surface.luminance() < .5f) .56f else .32f)
+        lerp(primary, onSurface, if (miuixDark) .56f else .32f)
     }
 
 private val MoonlightLightColors = lightColorScheme(
@@ -122,7 +129,7 @@ internal val useMiuix: Boolean
 
 // GlassDefaults.Style is always the light preset, even when the app is forced dark.
 internal val miuixGlassStyle: GlassStyle
-    @Composable get() = GlassDefaults.style(isDark = MiuixTheme.colorScheme.background.luminance() < .5f)
+    @Composable get() = GlassDefaults.style(isDark = miuixDark)
 
 /** Keep Material colors available for shared value editors and streaming overlays. */
 @Composable

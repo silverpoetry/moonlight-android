@@ -24,10 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
 import com.limelight.ui.compose.theme.miuixGlassStyle
-import com.limelight.ui.compose.theme.miuixSelectionContent
-import com.limelight.ui.compose.theme.miuixSelectionFill
+import com.limelight.ui.compose.theme.miuixSelectedTab
+import com.limelight.ui.compose.theme.miuixUnselectedTab
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
+import top.yukonga.miuix.kmp.basic.NavigationBarDefaults as MiBarDefaults
 import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiItem
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -147,17 +148,21 @@ internal fun HomeNavigation(
                 0 -> GlassNavigationBar(
                     items = items, selectedIndex = selection, onSelect = navigate, backdrop = backdrop,
                     style = miuixGlassStyle,
-                    indicatorColor = miuixSelectionFill,
-                    indicatorPressedColor = miuixSelectionFill.copy(alpha = miuixSelectionFill.alpha + .10f),
-                    selectedColor = miuixSelectionContent,
+                    selectedColor = miuixSelectedTab,
+                    unselectedColor = miuixUnselectedTab,
                     defaultWindowInsetsPadding = false,
                     modifier = Modifier.testTag("home.glass").windowInsetsPadding(bottomSafe).padding(horizontal = 24.dp)
                         .widthIn(max = 84.dp * items.size).fillMaxWidth(),
                 )
                 1 -> MiBar(modifier = Modifier.testTag("home.fixed")) {
+                    // Fixed items apply their own unchecked/pressed alpha. Pass an opaque base.
+                    val colors = MiBarDefaults.navigationBarItemColors(
+                        selectedContentColor = miuixSelectedTab,
+                        unselectedContentColor = miuixUnselectedTab.copy(alpha = 1f),
+                    )
                     items.indices.forEach { index ->
                         MiItem(selected = selection == index, onClick = { navigate(index) },
-                            icon = icons[index], label = titles[index])
+                            icon = icons[index], label = titles[index], colors = colors)
                     }
                 }
                 else -> NavigationBar(modifier = Modifier.testTag("home.material")) {

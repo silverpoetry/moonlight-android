@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
@@ -33,6 +34,7 @@ import com.limelight.ui.compose.hosts.HostScreen
 import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -288,6 +290,69 @@ class HomeNavigationTest {
             change(100)
         } finally {
             rule.runOnUiThread { store.update(before) }
+        }
+    }
+
+    @Test
+    fun floatingTabsMoveTheNeutralPillAndEmphasisTogether() {
+        rule.setContent {
+            MoonlightThemeFromSettings {
+                MoonlightPageRoot { HomeNavigation({}, {}, {}) }
+            }
+        }
+        val hosts = rule.onNodeWithContentDescription(rule.activity.getString(R.string.nav_hosts).trim())
+        val settings = rule.onNodeWithContentDescription(rule.activity.getString(R.string.settings_title).trim())
+        fun checkSelection(active: SemanticsNodeInteraction, inactive: SemanticsNodeInteraction) {
+            val current = active.assertIsSelected().captureToImage().toPixelMap()
+            val other = inactive.assertIsNotSelected().captureToImage().toPixelMap()
+            // Sample beside the glyph, inside the indicator and away from the glass rim.
+            val fill = current[current.width / 8, current.height / 3]
+            val rest = other[other.width / 8, other.height / 3]
+            val light = rest.green > .5f
+            val difference = if (light) rest.green - fill.green else fill.green - rest.green
+            assertTrue("Indicator must stand out from the glass: $fill / $rest", difference > .035f)
+            assertEquals(fill.green, fill.red, .02f)
+            assertEquals(fill.green, fill.blue, .02f)
+            checkForeground(current, other, light)
+        }
+
+        val store = InterfaceStyleStore(rule.activity)
+        val original = store.current
+        try {
+            rule.runOnUiThread { store.update(InterfaceStyle()) }
+            checkSelection(hosts, settings)
+            settings.performClick()
+            checkSelection(settings, hosts)
+            rule.runOnUiThread { store.update(InterfaceStyle(blur = false)) }
+            checkSelection(settings, hosts)
+            rule.runOnUiThread { store.update(InterfaceStyle(floating = false)) }
+            val current = rule.onNodeWithText(rule.activity.getString(R.string.settings_title).trim())
+                .assertIsSelected().captureToImage().toPixelMap()
+            val other = rule.onNodeWithText(rule.activity.getString(R.string.nav_hosts).trim())
+                .assertIsNotSelected().captureToImage().toPixelMap()
+            checkForeground(current, other, current[2, 2].green > .5f)
+        } finally {
+            rule.runOnUiThread { store.update(original) }
+        }
+    }
+
+    private fun checkForeground(current: PixelMap, other: PixelMap, light: Boolean) {
+        // Check the symbol and caption independently, including the no-blur and fixed bars.
+        fun ink(map: PixelMap, caption: Boolean): Float {
+            val split = map.height * 3 / 5
+            val rows = if (caption) split until map.height else 0 until split
+            return rows.maxOf { y ->
+                (0 until map.width).maxOf { x ->
+                    val color = map[x, y]
+                    if (light) 1f - maxOf(color.red, color.green, color.blue)
+                    else minOf(color.red, color.green, color.blue)
+                }
+            }
+        }
+        for (caption in listOf(false, true)) {
+            val muted = ink(other, caption)
+            assertTrue("Inactive tab must stay visible: $muted", muted in 0.32f..0.66f)
+            assertTrue("Emphasis missing, caption=$caption", ink(current, caption) > muted + .25f)
         }
     }
 

@@ -34,7 +34,7 @@ import com.limelight.computers.model.HostConnectionState.PairingStatus
 import com.limelight.computers.model.HostConnectionState.Reachability
 import com.limelight.computers.model.HostRuntimeSnapshot
 import com.limelight.ui.compose.components.MiOverflowButton
-import com.limelight.ui.compose.theme.miuixSelectionContent
+import com.limelight.ui.compose.theme.miuixHostActionContent
 import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Button as MiButton
 import top.yukonga.miuix.kmp.basic.Card as MiCard
@@ -168,7 +168,7 @@ private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> 
         !mi -> Color.Unspecified
         !enabled -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
         action == HostAction.APPS -> MiuixTheme.colorScheme.onSecondaryVariant
-        else -> miuixSelectionContent
+        else -> miuixHostActionContent
     }
     val content: @Composable RowScope.() -> Unit = {
         if (mi) {
