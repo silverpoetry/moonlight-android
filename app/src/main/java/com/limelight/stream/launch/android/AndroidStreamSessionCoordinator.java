@@ -12,8 +12,11 @@ import androidx.annotation.MainThread;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.nvstream.NvConnectionListener.HostStage;
+import com.limelight.nvstream.SessionState;
+import com.limelight.nvstream.StreamSessionController;
 import com.limelight.stream.launch.StreamLaunchRequest;
 
+import java.lang.ref.WeakReference;
 import java.util.Objects;
 
 /**
@@ -35,6 +38,8 @@ public final class AndroidStreamSessionCoordinator {
                 StreamInitialOrientation initialOrientation);
 
         void onFailure(AndroidPreparedStreamSession.Failure failure);
+
+        default void onAttached() {}
     }
 
     public static final class BeginResult {
@@ -65,6 +70,7 @@ public final class AndroidStreamSessionCoordinator {
     }
 
     private AndroidPreparedStreamSession activeSession;
+    private WeakReference<StreamSessionController> retiring = new WeakReference<>(null);
     private boolean claimed;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingHandoffTimeout;
@@ -77,11 +83,34 @@ public final class AndroidStreamSessionCoordinator {
         return activeSession != null;
     }
 
+    // Closing a session starts asynchronous native cleanup. A resume must wait
+    // for that teardown, even before sending a new /resume to the host.
+    @MainThread
+    boolean canResume() {
+        StreamSessionController previous = retiring.get();
+        return !isBusy() && (previous == null || previous.getState() != SessionState.STOPPING);
+    }
+
     @MainThread
     public BeginResult begin(
             Activity activity,
             StreamLaunchRequest request,
             Listener listener) {
+        return begin(activity, request, listener, false);
+    }
+
+    @MainThread
+    BeginResult resume(Activity activity, StreamLaunchRequest request, Listener listener) {
+        if (request.getHostId() == null || request.getHostId().trim().isEmpty() ||
+                request.getServerCertificate() == null) {
+            throw new IllegalArgumentException("Resume requires a paired host");
+        }
+        if (!canResume()) return new BeginResult(BeginOutcome.ALREADY_ACTIVE, null, null);
+        return begin(activity, request, listener, true);
+    }
+
+    private BeginResult begin(Activity activity, StreamLaunchRequest request,
+                              Listener listener, boolean resumeOnly) {
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(listener, "listener");
@@ -95,7 +124,7 @@ public final class AndroidStreamSessionCoordinator {
         AndroidPreparedStreamSession session = null;
         try {
             CoordinatingListener callbacks = new CoordinatingListener(activity, listener);
-            session = AndroidPreparedStreamSessionFactory.create(activity, request, callbacks);
+            session = AndroidPreparedStreamSessionFactory.create(activity, request, callbacks, resumeOnly);
             activeSession = session;
             claimed = false;
             callbacks.arm(session);
@@ -160,6 +189,7 @@ public final class AndroidStreamSessionCoordinator {
         activeSession = null;
         claimed = false;
         attachmentFailure = null;
+        retiring = new WeakReference<>(session.getSessionController());
         try {
             session.close();
         } catch (RuntimeException error) {
@@ -213,7 +243,7 @@ public final class AndroidStreamSessionCoordinator {
 
     private final class CoordinatingListener
             implements AndroidPreparedStreamSession.Listener {
-        private final Listener externalListener;
+        private Listener externalListener;
         private final android.content.Context context;
         private StreamPreparationDeadline deadline;
         private AndroidPreparedStreamSession owner;
@@ -233,7 +263,7 @@ public final class AndroidStreamSessionCoordinator {
 
         // A request sent on the old default route cannot safely be repeated:
         // the host may already have launched or resumed the app. Retire only
-        // this preparation and let the next user action use a fresh endpoint.
+        // this preparation. Recovery must re-probe and check the running app.
         private void watchInitialNetwork() {
             ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
             if (manager == null) return;
@@ -350,6 +380,10 @@ public final class AndroidStreamSessionCoordinator {
             if (activeSession == session && claimed) {
                 cancelHandoffTimeout();
                 attachmentFailure = null;
+                // Once the player owns all callbacks, release the launcher Activity.
+                Listener launcher = externalListener;
+                externalListener = null;
+                launcher.onAttached();
             }
         }
 
@@ -357,7 +391,7 @@ public final class AndroidStreamSessionCoordinator {
         public void onFailure(
                 AndroidPreparedStreamSession session,
                 AndroidPreparedStreamSession.Failure failure) {
-            if (activeSession != session) {
+            if (activeSession != session || externalListener == null) {
                 return;
             }
             Runnable onFailure = attachmentFailure;

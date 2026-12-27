@@ -402,6 +402,17 @@ public class NvHTTP {
     }
     
     public String getServerInfo(boolean likelyOnline) throws IOException, XmlPullParserException {
+        return getServerInfo(likelyOnline, true);
+    }
+
+    /** An automatic resume must never fall back to unauthenticated host information. */
+    public String getPairedServerInfo() throws IOException, XmlPullParserException {
+        if (serverCert == null) throw new HostHttpResponseException(401, "Pairing required");
+        return getServerInfo(true, false);
+    }
+
+    private String getServerInfo(boolean likelyOnline, boolean allowPairingFallback)
+            throws IOException, XmlPullParserException {
         String resp;
 
         // If we believe the PC is online, give it a little extra time to respond
@@ -440,6 +451,7 @@ public class NvHTTP {
                 if (e.getErrorCode() == 401) {
                     // Cert validation error - fall back to HTTP
                     tlsState.invalidate();
+                    if (!allowPairingFallback) throw e;
                     return openHttpConnectionToString(client, baseUrlHttp, "serverinfo");
                 }
 

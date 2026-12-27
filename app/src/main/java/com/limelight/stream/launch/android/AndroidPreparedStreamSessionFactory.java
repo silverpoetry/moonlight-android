@@ -75,7 +75,8 @@ public final class AndroidPreparedStreamSessionFactory {
     public static AndroidPreparedStreamSession create(
             Activity activity,
             StreamLaunchRequest request,
-            AndroidPreparedStreamSession.Listener listener) {
+            AndroidPreparedStreamSession.Listener listener,
+            boolean resumeOnly) {
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(listener, "listener");
@@ -199,7 +200,8 @@ public final class AndroidPreparedStreamSessionFactory {
                 new AndroidMicrophoneUplinkSessionFactory(
                         appContext,
                         MicrophoneUplinkConfig.protocolV1()),
-                ((MoonlightApplication) activity.getApplication())
+                resumeOnly ? request.getHostId() : null,
+                resumeOnly || ((MoonlightApplication) activity.getApplication())
                         .getPendingClipboardFilePullStore()
                         .hasFor(
                                 request.getHostId(),

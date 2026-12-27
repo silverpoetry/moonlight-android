@@ -38,6 +38,30 @@ only in `STREAMING`. User-visible transport messages are accepted in
 cleanup. This prevents a transport owned by a destroyed Activity from
 delivering new callbacks through the session controller.
 
+## Recovery after a network interruption
+
+`StreamHealthMonitor` samples the attached decoder's latest frame number once
+per second. The foreground player tolerates nine seconds without progress,
+or three seconds when the original default network is gone. Continued frames
+keep the player alive across a route change. A transport disconnect and a
+stall use the same terminal presentation gate. A paused player defers the
+handoff until it resumes. A real stop drops that intent.
+
+`StreamRecoveryActivity` owns the waiting UI and a single cancellable attempt.
+It waits for a default route (including LAN without Internet validation) and
+for the preceding transport to release its resources. It uses a read-only
+probe of the original host's known addresses. It checks the paired identity,
+certificate, client and running app, then uses a new prepared session in
+resume-only mode. The transport checks the authenticated server information
+again before sending `/resume`. This path never requests `/cancel` or `/launch`.
+
+Transient failures back off for 1, 2, 4, 8 and then 10 seconds. Offline waiting
+does not spend attempts. The ten-attempt limit survives a short-lived player.
+Sustained video progress for 15 seconds resets it. The user can retry in place
+or leave the stream. The player owns the new session only after its visible
+surface attaches. Cancellation tears down the probe, route listener and any
+unclaimed preparation.
+
 ## Remaining ownership migration
 
 The controller owns transport state. `StreamFailureDiagnostics` owns the single

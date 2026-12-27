@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.limelight.MoonlightApplication
 import com.limelight.R
+import com.limelight.binding.PlatformBinding
 import com.limelight.computers.model.HostConnectionState
 import com.limelight.computers.model.HostEndpoint
 import com.limelight.computers.model.HostId
@@ -28,6 +29,33 @@ import org.junit.Test
 
 class StreamPreparationRecoveryTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun onlyAnAddressChangeIsAcceptedDuringRecovery() {
+        val cert = PlatformBinding.getCryptoProvider(rule.activity).clientCertificate
+        val app = NvApp("Desktop", 7, false)
+        val target = RecoveryTarget("office", "local", cert.encoded, app)
+        fun host(key: String = "office", running: Int = 7, paired: Boolean = true): HostRuntimeSnapshot {
+            val id = HostId.of(key)
+            val route = HostEndpoint(HostEndpoint.Kind.REMOTE, "remote.example.com", 17989)
+            return HostRuntimeSnapshot(
+                PersistedHost(HostRecord(HostIdentity(id, "Office", null), listOf(route), null), cert),
+                HostConnectionState(id, HostConnectionState.Reachability.ONLINE,
+                    if (paired) HostConnectionState.PairingStatus.PAIRED else HostConnectionState.PairingStatus.NOT_PAIRED,
+                    route, 17984, running), null, false,
+            )
+        }
+        val request = checkNotNull(target.request(host(), "local"))
+        assertEquals("remote.example.com", request.hostAddress)
+        assertEquals(17984, request.httpsPort)
+        assertEquals(17989, request.hostPort)
+        assertEquals(7, request.appId)
+        assertNull(target.request(host("different"), "local"))
+        assertNull(target.request(host(), "other"))
+        assertNull(target.request(host(running = 8), "local"))
+        assertNull(target.request(host(running = 0), "local"))
+        assertNull(target.request(host(paired = false), "local"))
+        assertNull(RecoveryTarget("office", "local", byteArrayOf(1), app).request(host(), "local"))
+    }
 
     @Test fun dismissTwiceNeverShowsTheDialogAgain() {
         rule.runOnUiThread {

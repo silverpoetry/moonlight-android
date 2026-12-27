@@ -76,6 +76,7 @@ public final class StreamMediaResourceOwnerTest {
         assertEquals(5, owner.getActiveVideoFormat());
         assertEquals(6, owner.getAverageEndToEndLatency());
         assertEquals(7, owner.getAverageDecoderLatency());
+        assertEquals(42, owner.getLastFrameNumber());
         assertEquals(1, video.backgroundCount);
         assertEquals(1, video.foregroundCount);
         assertEquals(1, video.prepareForStopCount);
@@ -155,6 +156,11 @@ public final class StreamMediaResourceOwnerTest {
         @Override
         public int getAverageDecoderLatency() {
             return decoderLatency;
+        }
+
+        @Override
+        public int getLastFrameNumber() {
+            return 42;
         }
     }
 

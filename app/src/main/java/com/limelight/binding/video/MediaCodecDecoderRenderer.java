@@ -92,7 +92,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             new DecoderFrameTimingTracker();
 
     private long lastTimestampUs;
-    private int lastFrameNumber;
+    private volatile int lastFrameNumber;
+
+    public int getLastFrameNumber() {
+        return lastFrameNumber;
+    }
     private int refreshRate;
     private final StreamDecoderSettings settings;
     private final DecoderCapabilityProfile capabilityProfile;

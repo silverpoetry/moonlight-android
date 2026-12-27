@@ -75,6 +75,18 @@ public final class StreamSessionPresentationControllerTest {
     }
 
     @Test
+    public void recoveryOwnsTheOnlyFailureUiAfterTransportStops() {
+        RecordingHost host = new RecordingHost();
+        host.recover = true;
+        ManualDiagnostics diagnostics = new ManualDiagnostics(true);
+        StreamSessionPresentationController controller = create(host, diagnostics);
+        controller.onConnectionTerminated(-1);
+        controller.onConnectionTerminated(-1);
+        assertEquals(List.of("stop-controller", "stop-connection", "recovery", "stop-controller"), host.events);
+        assertEquals(0, diagnostics.requestCount);
+    }
+
+    @Test
     public void terminationDiagnosesOnceAndUsesResolvedPortFlags() {
         RecordingHost host = new RecordingHost();
         ManualDiagnostics diagnostics = new ManualDiagnostics(true);
@@ -251,6 +263,7 @@ public final class StreamSessionPresentationControllerTest {
         private boolean canPresent = true;
         private boolean surfaceValid;
         private boolean warningsDisabled;
+        private boolean recover;
         private int bitrateKbps;
         private int dismissCount;
 
@@ -293,6 +306,12 @@ public final class StreamSessionPresentationControllerTest {
         @Override
         public void stopConnection() {
             events.add("stop-connection");
+        }
+
+        @Override
+        public boolean recoverConnection(int code) {
+            if (recover) events.add("recovery");
+            return recover;
         }
 
         @Override

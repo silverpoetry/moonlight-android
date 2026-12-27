@@ -107,6 +107,16 @@
     <string name="conn_network_changed">The network changed. Check the host status and try again.</string>
     <string name="conn_host_unreachable">The host did not respond. Check your connection and try again.</string>
     <string name="conn_preparation_timeout">Connection timed out. Check the host and try again.</string>
+    <string name="recovery_title">Reconnecting to %1$s</string>
+    <string name="recovery_wait_network">Waiting for a network. The stream will resume automatically.</string>
+    <string name="recovery_wait_close">Closing the previous connection…</string>
+    <string name="recovery_retry_in">Will retry in %1$d s</string>
+    <string name="recovery_retry_now">Retry now</string>
+    <string name="recovery_exit">Leave stream</string>
+    <string name="recovery_paused">Stream interrupted</string>
+    <string name="recovery_exhausted">Unable to reconnect. Check your network or host and try again here.</string>
+    <string name="recovery_changed">The original app is no longer running, or pairing has changed. Check the host before connecting again.</string>
+    <string name="recovery_rejected">Unable to resume the session. Check the host and try again.</string>
     <string name="host_refresh">Refresh hosts</string>
     <string name="host_check_again">Check again</string>
     <string name="host_checking">Checking…</string>

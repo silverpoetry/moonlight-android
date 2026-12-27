@@ -81,6 +81,7 @@ public class NvConnection implements StreamSessionConnection,
     private volatile MousePositionListener mousePositionListener;
     private volatile ClipboardSyncController clipboardSyncController;
     private final boolean suppressInitialClipboardPublish;
+    private final String resumeOnlyHostId;
 
     public void downloadRemoteClipboardFiles(
             android.net.Uri destinationTree,
@@ -129,11 +130,13 @@ public class NvConnection implements StreamSessionConnection,
             X509Certificate serverCert,
             MicrophoneUplinkSessionFactory
                     microphoneUplinkSessionFactory,
+            String resumeOnlyHostId,
             boolean suppressInitialClipboardPublish)
     {
         this.appContext = appContext;
         this.cryptoProvider = cryptoProvider;
         this.uniqueId = uniqueId;
+        this.resumeOnlyHostId = resumeOnlyHostId;
         this.suppressInitialClipboardPublish =
                 suppressInitialClipboardPublish;
 
@@ -472,6 +475,12 @@ public class NvConnection implements StreamSessionConnection,
         context.connListener.hostStageStarting(next);
     }
 
+    static boolean canResume(String expectedId, ComputerDetails current, int appId) {
+        return expectedId != null && expectedId.equalsIgnoreCase(current.uuid) &&
+                current.pairState == PairingManager.PairState.PAIRED &&
+                appId > 0 && current.runningGameId == appId;
+    }
+
     private NvHTTP startApp() throws XmlPullParserException, IOException
     {
         entering(HostStage.CHECK_HOST);
@@ -489,7 +498,7 @@ public class NvConnection implements StreamSessionConnection,
             }
             preparingHttp = h;
         }
-        String serverInfo = h.getServerInfo(true);
+        String serverInfo = resumeOnlyHostId == null ? h.getServerInfo(true) : h.getPairedServerInfo();
 
         context.serverAppVersion = h.getServerVersion(serverInfo);
         if (context.serverAppVersion == null) {
@@ -498,12 +507,18 @@ public class NvConnection implements StreamSessionConnection,
         }
 
         ComputerDetails details = h.getComputerDetails(serverInfo);
+        // The app or host can change after the address probe. Recheck on
+        // the authenticated connection before any session-changing request.
+        if (resumeOnlyHostId != null && !canResume(resumeOnlyHostId, details,
+                context.streamConfig.getApp().getAppId())) {
+            throw new HostHttpResponseException(409, "The original session is no longer available");
+        }
         context.isNvidiaServerSoftware = details.nvidiaServer;
 
         // May be missing for older servers
         context.serverGfeVersion = h.getGfeVersion(serverInfo);
 
-        if (h.getPairState(serverInfo) != PairingManager.PairState.PAIRED) {
+        if (details.pairState != PairingManager.PairState.PAIRED) {
             context.connListener.displayMessage("Device not paired with computer");
             return null;
         }
@@ -564,7 +579,7 @@ public class NvConnection implements StreamSessionConnection,
         NvApp app = context.streamConfig.getApp();
 
         // If the client did not provide an exact app ID, do a lookup with the applist
-        if (!context.streamConfig.getApp().isInitialized()) {
+        if (resumeOnlyHostId == null && !context.streamConfig.getApp().isInitialized()) {
             LimeLog.info("Using deprecated app lookup method - Please specify an app ID in your StreamConfiguration instead");
             app = h.getAppByName(context.streamConfig.getApp().getAppName());
             if (app == null) {
@@ -574,9 +589,9 @@ public class NvConnection implements StreamSessionConnection,
         }
 
         // If there's a game running, resume it
-        if (h.getCurrentGame(serverInfo) != 0) {
+        if (details.runningGameId != 0) {
             try {
-                if (h.getCurrentGame(serverInfo) == app.getAppId()) {
+                if (details.runningGameId == app.getAppId()) {
                     entering(HostStage.RESUME);
                     if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
                         context.connListener.displayMessage("Failed to resume existing session");
@@ -688,7 +703,7 @@ public class NvConnection implements StreamSessionConnection,
                     return;
                 }
                 if (sessionHttp == null) {
-                    context.connListener.stageFailed(appName, 0, 0);
+                    context.connListener.stageFailed(resumeOnlyHostId == null ? appName : "resume-rejected", 0, 0);
                     return;
                 }
                 synchronized (connectionLifecycleLock) {
@@ -703,7 +718,7 @@ public class NvConnection implements StreamSessionConnection,
                             error);
                     context.connListener.displayMessage(error.getMessage());
                     context.connListener.stageFailed(
-                            appName, 0, error.getErrorCode());
+                            resumeOnlyHostId == null ? appName : "resume-rejected", 0, error.getErrorCode());
                 }
                 return;
             } catch (XmlPullParserException | IOException error) {

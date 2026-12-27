@@ -41,6 +41,8 @@ public final class StreamMediaResourceOwner {
 
         boolean isAvcSupported();
 
+        int getLastFrameNumber();
+
         int getActiveVideoFormat();
 
         int getAverageEndToEndLatency();
@@ -195,6 +197,11 @@ public final class StreamMediaResourceOwner {
     }
 
     @MainThread
+    public int getLastFrameNumber() {
+        return destroyed ? 0 : videoResource.getLastFrameNumber();
+    }
+
+    @MainThread
     public int getActiveVideoFormat() {
         return destroyed ? 0 : videoResource.getActiveVideoFormat();
     }
@@ -278,6 +285,11 @@ public final class StreamMediaResourceOwner {
         @Override
         public boolean isAvcSupported() {
             return renderer.isAvcSupported();
+        }
+
+        @Override
+        public int getLastFrameNumber() {
+            return renderer.getLastFrameNumber();
         }
 
         @Override

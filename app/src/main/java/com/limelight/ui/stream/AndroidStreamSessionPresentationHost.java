@@ -10,6 +10,7 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.UiToast;
 
 import java.util.Objects;
+import java.util.function.IntPredicate;
 
 /** Android presentation endpoints for the stream-session policy owner. */
 public final class AndroidStreamSessionPresentationHost
@@ -25,6 +26,7 @@ public final class AndroidStreamSessionPresentationHost
     private final AndroidStreamNativeCursorController nativeCursorController;
     private final Runnable stopConnection;
     private final Runnable sessionConnected;
+    private final IntPredicate recoverConnection;
 
     public AndroidStreamSessionPresentationHost(
             Activity activity,
@@ -37,7 +39,8 @@ public final class AndroidStreamSessionPresentationHost
             AndroidStreamHdrModeController hdrModeController,
             AndroidStreamNativeCursorController nativeCursorController,
             Runnable stopConnection,
-            Runnable sessionConnected) {
+            Runnable sessionConnected,
+            IntPredicate recoverConnection) {
         this.activity = Objects.requireNonNull(activity, "activity");
         this.streamView = Objects.requireNonNull(streamView, "streamView");
         this.controllerHandler = Objects.requireNonNull(
@@ -67,6 +70,7 @@ public final class AndroidStreamSessionPresentationHost
         this.sessionConnected = Objects.requireNonNull(
                 sessionConnected,
                 "sessionConnected");
+        this.recoverConnection = Objects.requireNonNull(recoverConnection);
     }
 
     @Override
@@ -116,6 +120,11 @@ public final class AndroidStreamSessionPresentationHost
     @Override
     public void stopConnection() {
         stopConnection.run();
+    }
+
+    @Override
+    public boolean recoverConnection(int errorCode) {
+        return recoverConnection.test(errorCode);
     }
 
     @Override

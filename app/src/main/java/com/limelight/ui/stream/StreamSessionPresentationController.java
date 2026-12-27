@@ -54,6 +54,8 @@ public final class StreamSessionPresentationController
 
         void stopConnection();
 
+        default boolean recoverConnection(int errorCode) { return false; }
+
         void finishGracefully();
 
         boolean areConnectionWarningsDisabled();
@@ -171,7 +173,6 @@ public final class StreamSessionPresentationController
     @MainThread
     @Override
     public void onConnectionTerminated(int errorCode) {
-        int portFlags = terminationPortResolver.resolve(errorCode);
         if (!canPresent()) {
             return;
         }
@@ -190,6 +191,8 @@ public final class StreamSessionPresentationController
             return;
         }
 
+        if (host.recoverConnection(errorCode)) return;
+        int portFlags = terminationPortResolver.resolve(errorCode);
         if (!diagnostics.request(
                 portFlags,
                 (diagnosedFlags, probeResult) ->

@@ -348,6 +348,21 @@ public class ComputerManagerService extends Service {
             return idManager.getUniqueId();
         }
 
+        /** Read-only. Does not take ownership of the launcher's polling subscription. */
+        public HostRuntimeSnapshot probeHostForRecovery(HostId hostId) throws InterruptedException {
+            HostRuntimeSlot slot = findHostSlot(hostId.getValue());
+            if (slot == null || !slot.networkLock.tryLock(1, TimeUnit.SECONDS)) return null;
+            try {
+                if (!isRegistered(slot)) return null;
+                HostRuntimeSnapshot source = slot.snapshot;
+                HostRuntimeObservation result = pollRuntimeHost(source, false);
+                if (result == null || !isRegistered(slot)) return null;
+                return HostRuntimeMergePolicy.merge(slot.snapshot, result);
+            } finally {
+                slot.networkLock.unlock();
+            }
+        }
+
         public HostRuntimeSnapshot getHost(HostId hostId) {
             HostId checkedHostId = Objects.requireNonNull(
                     hostId,
