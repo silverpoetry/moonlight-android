@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -40,17 +39,9 @@ private val miuixDark: Boolean
 internal val miuixRailSelectionOverlay: Color
     @Composable get() = if (miuixDark) Color(0x1FFFFFFF) else Color(0x14000000)
 
-// miuix_navigator_bottom_tab and miuix_navigator_bottom_tab_unchecked.
-internal val miuixSelectedTab: Color
+// Only the fixed bar dims inactive tabs. GlassNavigationBar indicates the selection with its pill.
+internal val miuixFixedTabContent: Color
     @Composable get() = if (miuixDark) Color(0xF2FFFFFF) else Color.Black
-
-internal val miuixUnselectedTab: Color
-    @Composable get() = if (miuixDark) Color(0x80FFFFFF) else Color(0x66000000)
-
-internal val miuixHostActionContent: Color
-    @Composable get() = with(MiuixTheme.colorScheme) {
-        lerp(primary, onSurface, if (miuixDark) .56f else .32f)
-    }
 
 private val MoonlightLightColors = lightColorScheme(
     primary = Color(0xFF5C5FDE),

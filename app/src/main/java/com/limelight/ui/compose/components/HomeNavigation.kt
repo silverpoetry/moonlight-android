@@ -23,9 +23,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
+import com.limelight.ui.compose.theme.miuixFixedTabContent
 import com.limelight.ui.compose.theme.miuixGlassStyle
-import com.limelight.ui.compose.theme.miuixSelectedTab
-import com.limelight.ui.compose.theme.miuixUnselectedTab
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
 import top.yukonga.miuix.kmp.basic.NavigationBarDefaults as MiBarDefaults
@@ -148,8 +147,6 @@ internal fun HomeNavigation(
                 0 -> GlassNavigationBar(
                     items = items, selectedIndex = selection, onSelect = navigate, backdrop = backdrop,
                     style = miuixGlassStyle,
-                    selectedColor = miuixSelectedTab,
-                    unselectedColor = miuixUnselectedTab,
                     defaultWindowInsetsPadding = false,
                     modifier = Modifier.testTag("home.glass").windowInsetsPadding(bottomSafe).padding(horizontal = 24.dp)
                         .widthIn(max = 84.dp * items.size).fillMaxWidth(),
@@ -157,8 +154,8 @@ internal fun HomeNavigation(
                 1 -> MiBar(modifier = Modifier.testTag("home.fixed")) {
                     // Fixed items apply their own unchecked/pressed alpha. Pass an opaque base.
                     val colors = MiBarDefaults.navigationBarItemColors(
-                        selectedContentColor = miuixSelectedTab,
-                        unselectedContentColor = miuixUnselectedTab.copy(alpha = 1f),
+                        selectedContentColor = miuixFixedTabContent,
+                        unselectedContentColor = miuixFixedTabContent.copy(alpha = 1f),
                     )
                     items.indices.forEach { index ->
                         MiItem(selected = selection == index, onClick = { navigate(index) },

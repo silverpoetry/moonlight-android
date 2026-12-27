@@ -294,7 +294,7 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun floatingTabsMoveTheNeutralPillAndEmphasisTogether() {
+    fun floatingTabsMoveOnlyThePillAndKeepEveryLabelAndSymbolVisible() {
         rule.setContent {
             MoonlightThemeFromSettings {
                 MoonlightPageRoot { HomeNavigation({}, {}, {}) }
@@ -302,6 +302,7 @@ class HomeNavigationTest {
         }
         val hosts = rule.onNodeWithContentDescription(rule.activity.getString(R.string.nav_hosts).trim())
         val settings = rule.onNodeWithContentDescription(rule.activity.getString(R.string.settings_title).trim())
+        val about = rule.onNodeWithContentDescription(rule.activity.getString(R.string.nav_about).trim())
         fun checkSelection(active: SemanticsNodeInteraction, inactive: SemanticsNodeInteraction) {
             val current = active.assertIsSelected().captureToImage().toPixelMap()
             val other = inactive.assertIsNotSelected().captureToImage().toPixelMap()
@@ -313,7 +314,8 @@ class HomeNavigationTest {
             assertTrue("Indicator must stand out from the glass: $fill / $rest", difference > .035f)
             assertEquals(fill.green, fill.red, .02f)
             assertEquals(fill.green, fill.blue, .02f)
-            checkForeground(current, other, light)
+            checkForeground(current, other, light, floating = true)
+            checkForeground(current, about.assertIsNotSelected().captureToImage().toPixelMap(), light, floating = true)
         }
 
         val store = InterfaceStyleStore(rule.activity)
@@ -330,13 +332,13 @@ class HomeNavigationTest {
                 .assertIsSelected().captureToImage().toPixelMap()
             val other = rule.onNodeWithText(rule.activity.getString(R.string.nav_hosts).trim())
                 .assertIsNotSelected().captureToImage().toPixelMap()
-            checkForeground(current, other, current[2, 2].green > .5f)
+            checkForeground(current, other, current[2, 2].green > .5f, floating = false)
         } finally {
             rule.runOnUiThread { store.update(original) }
         }
     }
 
-    private fun checkForeground(current: PixelMap, other: PixelMap, light: Boolean) {
+    private fun checkForeground(current: PixelMap, other: PixelMap, light: Boolean, floating: Boolean) {
         // Check the symbol and caption independently, including the no-blur and fixed bars.
         fun ink(map: PixelMap, caption: Boolean): Float {
             val split = map.height * 3 / 5
@@ -350,9 +352,78 @@ class HomeNavigationTest {
             }
         }
         for (caption in listOf(false, true)) {
-            val muted = ink(other, caption)
-            assertTrue("Inactive tab must stay visible: $muted", muted in 0.32f..0.66f)
-            assertTrue("Emphasis missing, caption=$caption", ink(current, caption) > muted + .25f)
+            val selected = ink(current, caption)
+            val inactive = ink(other, caption)
+            assertTrue("Selected tab too faint: $selected, caption=$caption", selected > .78f)
+            if (floating) {
+                assertEquals("Glass tabs must have equal foreground, caption=$caption", selected, inactive, .09f)
+            } else {
+                assertTrue("Fixed inactive tab contrast: $inactive", inactive in 0.32f..0.66f)
+            }
+        }
+    }
+
+    @Test
+    fun miuixResumeKeepsTheAccentOnTheIconAndTheLabelNeutral() {
+        val store = InterfaceStyleStore(rule.activity)
+        val original = store.current
+        val pc = host("desk", "Desk", "192.0.2.1", running = 9)
+        try {
+            rule.runOnUiThread { store.update(InterfaceStyle()) }
+            rule.setContent {
+                MoonlightThemeFromSettings {
+                    MoonlightPageRoot { HostScreen(HostListState("Moonlight", listOf(pc)), null) }
+                }
+            }
+            val label = rule.activity.getString(R.string.applist_menu_resume).trim()
+            val button = rule.onNodeWithTag("host.primary.desk").assertTextEquals(label)
+            val text = rule.onNodeWithText(label, useUnmergedTree = true).captureToImage().toPixelMap()
+            val pixels = button.captureToImage().toPixelMap()
+            fun PixelMap.anyPixel(matches: (Color) -> Boolean) =
+                (0 until height).any { y -> (0 until width).any { x -> matches(this[x, y]) } }
+            val blue = { color: Color -> color.blue - color.red > .45f }
+            assertTrue("Missing blue play icon", pixels.anyPixel(blue))
+            assertTrue("The caption must not inherit the icon tint", !text.anyPixel(blue))
+            val light = text[0, 0].green > .5f
+            assertTrue("Missing high contrast label", text.anyPixel {
+                if (light) maxOf(it.red, it.green, it.blue) < .1f else minOf(it.red, it.green, it.blue) > .85f
+            })
+        } finally {
+            rule.runOnUiThread { store.update(original) }
+        }
+    }
+
+    @Test
+    fun miuixShortListUsesSpareHeightAndLongListClearsTheFloatingBar() {
+        val store = InterfaceStyleStore(rule.activity)
+        val original = store.current
+        val devices = List(12) { host("pc$it", "Desk $it", "192.0.2.${it + 1}") }
+        val list = mutableStateOf(HostListState("Moonlight", devices.take(1)))
+        try {
+            rule.runOnUiThread { store.update(InterfaceStyle()) }
+            rule.setContent {
+                MoonlightThemeFromSettings {
+                    MoonlightPageRoot { HomeNavigation({ HostScreen(list.value, null) }, {}, {}) }
+                }
+            }
+            fun top() = rule.onNodeWithTag("host.row.pc0").fetchSemanticsNode().boundsInRoot.top
+            val first = top()
+            val grid = rule.onNodeWithTag("hosts.list")
+            val bottom = rule.onNodeWithTag("home.glass")
+            val row = rule.onNodeWithTag("host.row.pc0").fetchSemanticsNode().boundsInRoot
+            val free = bottom.fetchSemanticsNode().boundsInRoot.top - row.bottom
+            rule.runOnIdle { list.value = list.value.copy(hosts = devices) }
+            if (grid.getUnclippedBoundsInRoot().let { it.bottom - it.top } >= 540.dp && free > row.height / 2) {
+                assertTrue("A single card should not be pinned to the list origin", first > top())
+            }
+            grid.performScrollToKey("pc11")
+            val barTop = bottom.fetchSemanticsNode().boundsInRoot.top
+            for (tag in listOf("host.primary.pc11", "host.apps.pc11")) {
+                val action = rule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue("Last action must scroll above the floating bar", action.bottom <= barTop)
+            }
+        } finally {
+            rule.runOnUiThread { store.update(original) }
         }
     }
 

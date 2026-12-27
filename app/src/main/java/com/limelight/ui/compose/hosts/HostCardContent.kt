@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +35,6 @@ import com.limelight.computers.model.HostConnectionState.PairingStatus
 import com.limelight.computers.model.HostConnectionState.Reachability
 import com.limelight.computers.model.HostRuntimeSnapshot
 import com.limelight.ui.compose.components.MiOverflowButton
-import com.limelight.ui.compose.theme.miuixHostActionContent
 import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Button as MiButton
 import top.yukonga.miuix.kmp.basic.Card as MiCard
@@ -65,7 +65,12 @@ private fun HostConnectionState.primaryAction(hasRecentStream: Boolean): HostAct
 
 /** One content tree for both styles. Only the surfaces, text styles and glyphs vary. */
 @Composable
-internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, listener: HostScreenRenderer.Listener?) {
+internal fun HostCard(
+    host: HostRuntimeSnapshot,
+    hasRecentStream: Boolean,
+    listener: HostScreenRenderer.Listener?,
+    roomy: Boolean,
+) {
     val id = host.record.identity.id.value
     val state = host.connectionState
     val primary = state.primaryAction(hasRecentStream)
@@ -80,19 +85,25 @@ internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, liste
     val mi = useMiuix
     val type = MaterialTheme.typography
     val styles = MiuixTheme.textStyles
-    val title = if (mi) styles.title4.copy(lineHeight = 24.sp) else type.titleLarge
-    val body = if (mi) styles.body2.copy(lineHeight = 20.sp) else type.bodyMedium
-    val caption = if (mi) styles.footnote1.copy(lineHeight = 20.sp) else type.labelSmall
+    // Keep the full line box so Latin and CJK names align across the tablet grid.
+    val lines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+    val title = if (mi) styles.title4.copy(lineHeight = 24.sp, lineHeightStyle = lines) else type.titleLarge
+    val body = if (mi) styles.body2.copy(lineHeight = 20.sp, lineHeightStyle = lines) else type.bodyMedium
+    val caption = if (mi) styles.footnote1.copy(lineHeight = 20.sp, lineHeightStyle = lines) else type.labelSmall
     val secondary = if (mi) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
     val content: @Composable ColumnScope.() -> Unit = {
-        val inset = if (mi) 16.dp else 0.dp
+        val inset = when {
+            !mi -> 0.dp
+            roomy -> 20.dp
+            else -> 16.dp
+        }
         Column(
             Modifier.fillMaxWidth().padding(
-                if (mi) PaddingValues(top = 12.dp, bottom = 16.dp) else PaddingValues(20.dp),
+                if (mi) PaddingValues(vertical = inset) else PaddingValues(20.dp),
             ),
-            verticalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (mi) inset else 18.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = inset, end = if (mi) 4.dp else 0.dp),
+            Row(Modifier.fillMaxWidth().padding(start = inset, end = if (mi) inset - 12.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (mi) 10.dp else 14.dp)) {
                 if (mi) {
@@ -164,11 +175,11 @@ internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, liste
 private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> Unit) {
     val mi = useMiuix
     val enabled = action != HostAction.CHECKING
-    val actionColor = when {
+    val labelColor = when {
         !mi -> Color.Unspecified
         !enabled -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
         action == HostAction.APPS -> MiuixTheme.colorScheme.onSecondaryVariant
-        else -> miuixHostActionContent
+        else -> MiuixTheme.colorScheme.onSurface
     }
     val content: @Composable RowScope.() -> Unit = {
         if (mi) {
@@ -179,7 +190,7 @@ private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> 
                 HostAction.APPS -> MiuixIcons.Symbol.GridView
             }
             MiIcon(rememberSymbolPainter(symbol, weight = SymbolWeights.Medium, defaultSize = 18.dp),
-                null, tint = actionColor)
+                null, tint = if (enabled && action != HostAction.APPS) MiuixTheme.colorScheme.primary else labelColor)
         } else {
             val icon = when (action) {
                 HostAction.CHECKING, HostAction.RETRY -> R.drawable.ic_m3_restart
@@ -192,7 +203,7 @@ private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> 
         Text(stringResource(action.label).trim(), Modifier.padding(start = if (mi) 6.dp else 8.dp),
             style = if (mi) MiuixTheme.textStyles.body2.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                 else MaterialTheme.typography.labelLarge,
-            color = actionColor,
+            color = labelColor,
             textAlign = TextAlign.Center)
     }
     val button = modifier.fillMaxHeight()
