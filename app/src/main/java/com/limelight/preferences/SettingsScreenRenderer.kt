@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +86,8 @@ import com.limelight.ui.compose.components.windowSizeDp
 import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.miuixGlassStyle
+import com.limelight.ui.compose.theme.miuixSelectionContent
+import com.limelight.ui.compose.theme.miuixSelectionFill
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -636,6 +640,7 @@ class SettingsScreenRenderer(
                         iconRes = R.drawable.ic_m3_tune,
                         selected = state.selectedSectionIndex == FEATURED_SECTION_INDEX,
                         inRail = true,
+                        testTag = SECTION_CARD_TEST_TAG_PREFIX + ROOT_PAGE_KEY,
                         onClick = {
                             listener?.onSectionRequested(FEATURED_SECTION_INDEX, true)
                         },
@@ -1139,12 +1144,16 @@ class SettingsScreenRenderer(
             if (inRail) {
                 val colors = MiuixTheme.colorScheme
                 val highlight by androidx.compose.animation.animateColorAsState(
-                    if (selected) colors.onSurface.copy(alpha = .055f) else Color.Transparent,
+                    if (selected) miuixSelectionFill else miuixSelectionFill.copy(alpha = 0f),
                     animationSpec = GlassMotion.default(), label = "category",
                 )
                 BasicComponent(
-                    title = title.trim(), startAction = icon, modifier = row.background(highlight),
-                    titleColor = BasicComponentDefaults.titleColor(if (selected) colors.primary else colors.onSurface),
+                    title = title.trim(), startAction = icon,
+                    modifier = row.semantics { this.selected = selected }.background(highlight),
+                    titleColor = BasicComponentDefaults.titleColor(if (selected) miuixSelectionContent else colors.onSurface),
+                    summaryColor = BasicComponentDefaults.summaryColor(
+                        if (selected) colors.onSurface.copy(alpha = .73f) else colors.onSurfaceVariantSummary,
+                    ),
                     summary = supportingText.trim().takeIf { iconRes == R.drawable.ic_m3_tune && it.isNotBlank() },
                     onClick = onClick,
                 )

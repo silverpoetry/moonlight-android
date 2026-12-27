@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +32,18 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColors
+
+// The rail sits on a card, the floating indicator on glass. Use the same
+// selection tint on both, independent of the neutral pressed state.
+internal val miuixSelectionFill: Color
+    @Composable get() = with(MiuixTheme.colorScheme) {
+        primary.copy(alpha = if (surface.luminance() < .5f) .32f else .17f)
+    }
+
+internal val miuixSelectionContent: Color
+    @Composable get() = with(MiuixTheme.colorScheme) {
+        lerp(primary, onSurface, if (surface.luminance() < .5f) .56f else .32f)
+    }
 
 private val MoonlightLightColors = lightColorScheme(
     primary = Color(0xFF5C5FDE),

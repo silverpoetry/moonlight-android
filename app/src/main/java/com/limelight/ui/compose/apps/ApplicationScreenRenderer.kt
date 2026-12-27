@@ -49,6 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.limelight.AppView
 import com.limelight.R
 import com.limelight.grid.AppGridAdapter
+import com.limelight.ui.compose.components.MiOverflowButton
 import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MiSearch
 import com.limelight.ui.compose.components.MoonlightScreen
@@ -59,12 +60,10 @@ import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Button as MiButton
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.Icon as MiIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.NoNetwork1
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
@@ -417,9 +416,7 @@ class ApplicationScreenRenderer(
                 }
                 if (running) MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Play, defaultSize = 20.dp),
                     null, tint = colors.primary)
-                MiIconButton(onClick = menu, modifier = Modifier.size(44.dp)) {
-                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 24.dp), stringResource(R.string.host_options))
-                }
+                MiOverflowButton(stringResource(R.string.host_options), menu)
             }
         }
     }

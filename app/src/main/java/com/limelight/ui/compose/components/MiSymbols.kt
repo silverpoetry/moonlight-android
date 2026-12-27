@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -22,7 +23,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Symbol) {
     when (id) {
         R.drawable.ic_m3_display -> Tv
-        R.drawable.ic_host_computer -> Computer
+        R.drawable.ic_host_computer -> ScreenMirroring
         R.drawable.ic_m3_mouse -> Mouse
         R.drawable.ic_m3_keyboard, R.drawable.ic_m3_keyboard_alt -> Keyboard
         R.drawable.ic_m3_touch -> XiaomiOneFingerLink
@@ -72,6 +73,17 @@ internal fun miSymbol(@DrawableRes id: Int): VariableSymbol = with(MiuixIcons.Sy
         R.drawable.ic_lock_screen -> Document
         R.drawable.ic_m3_remove_circle -> Remove1
         else -> Info
+    }
+}
+
+@Composable
+internal fun MiOverflowButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
+        Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.More, weight = SymbolWeights.Demibold, defaultSize = 26.dp),
+            contentDescription = description,
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+        )
     }
 }
 

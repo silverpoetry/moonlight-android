@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.LocalInterfaceStore
 import com.limelight.ui.compose.theme.miuixGlassStyle
+import com.limelight.ui.compose.theme.miuixSelectionContent
+import com.limelight.ui.compose.theme.miuixSelectionFill
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.NavigationBar as MiBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiItem
@@ -35,7 +37,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -65,7 +67,7 @@ internal fun HomeNavigation(
 ) {
     val style = checkNotNull(LocalInterfaceStore.current).current
     val icons = if (style.miuix) remember {
-        listOf(MiuixIcons.Symbol.Computer, MiuixIcons.Symbol.Settings, MiuixIcons.Symbol.Info)
+        listOf(MiuixIcons.Symbol.ScreenMirroring, MiuixIcons.Symbol.Settings, MiuixIcons.Symbol.Info)
             .map { it.toImageVector(weight = SymbolWeights.Medium) }
     } else listOf(R.drawable.ic_nav_hosts, R.drawable.ic_nav_settings, R.drawable.ic_nav_about)
         .map { ImageVector.vectorResource(it) }
@@ -145,6 +147,9 @@ internal fun HomeNavigation(
                 0 -> GlassNavigationBar(
                     items = items, selectedIndex = selection, onSelect = navigate, backdrop = backdrop,
                     style = miuixGlassStyle,
+                    indicatorColor = miuixSelectionFill,
+                    indicatorPressedColor = miuixSelectionFill.copy(alpha = miuixSelectionFill.alpha + .10f),
+                    selectedColor = miuixSelectionContent,
                     defaultWindowInsetsPadding = false,
                     modifier = Modifier.testTag("home.glass").windowInsetsPadding(bottomSafe).padding(horizontal = 24.dp)
                         .widthIn(max = 84.dp * items.size).fillMaxWidth(),

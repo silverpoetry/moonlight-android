@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,11 +33,12 @@ import com.limelight.computers.model.HostConnectionState
 import com.limelight.computers.model.HostConnectionState.PairingStatus
 import com.limelight.computers.model.HostConnectionState.Reachability
 import com.limelight.computers.model.HostRuntimeSnapshot
+import com.limelight.ui.compose.components.MiOverflowButton
+import com.limelight.ui.compose.theme.miuixSelectionContent
 import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Button as MiButton
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.Icon as MiIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
@@ -78,55 +80,69 @@ internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, liste
     val mi = useMiuix
     val type = MaterialTheme.typography
     val styles = MiuixTheme.textStyles
-    val title = if (mi) styles.title3.copy(lineHeight = 26.sp) else type.titleLarge
+    val title = if (mi) styles.title4.copy(lineHeight = 24.sp) else type.titleLarge
     val body = if (mi) styles.body2.copy(lineHeight = 20.sp) else type.bodyMedium
-    val caption = if (mi) styles.footnote1.copy(fontSize = 12.sp, lineHeight = 18.sp) else type.labelSmall
+    val caption = if (mi) styles.footnote1.copy(lineHeight = 20.sp) else type.labelSmall
     val secondary = if (mi) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
     val content: @Composable ColumnScope.() -> Unit = {
+        val inset = if (mi) 16.dp else 0.dp
         Column(
-            Modifier.fillMaxWidth().padding(if (mi) 16.dp else 20.dp),
+            Modifier.fillMaxWidth().padding(
+                if (mi) PaddingValues(top = 12.dp, bottom = 16.dp) else PaddingValues(20.dp),
+            ),
             verticalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 18.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (mi) 12.dp else 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = inset, end = if (mi) 4.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (mi) 10.dp else 14.dp)) {
                 if (mi) {
-                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Computer, weight = SymbolWeights.Medium),
-                        null, Modifier.size(36.dp), tint = MiuixTheme.colorScheme.onSurfaceSecondary)
+                    MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.ScreenMirroring, weight = SymbolWeights.Regular),
+                        null, Modifier.size(34.dp), tint = MiuixTheme.colorScheme.onSurfaceSecondary)
                 } else {
                     Icon(painterResource(R.drawable.ic_m3_computer), null, Modifier.size(36.dp),
                         tint = MaterialTheme.colorScheme.primary)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(host.record.identity.displayName, style = title, fontWeight = FontWeight.SemiBold,
+                    Text(host.record.identity.displayName, style = title,
+                        fontWeight = if (mi) FontWeight.Medium else FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(8.dp).background(dot, CircleShape))
-                        Text(stringResource(status).trim(), color = secondary, style = body)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (mi) 5.dp else 8.dp)) {
+                        Box(Modifier.size(if (mi) 6.dp else 8.dp).background(dot, CircleShape))
+                        Text(stringResource(status).trim(), color = secondary, style = if (mi) caption else body)
                     }
                 }
                 val more = stringResource(R.string.host_options)
                 val tag = Modifier.testTag("host.menu.$id")
                 if (mi) {
-                    MiIconButton(onClick = menu, modifier = tag.size(44.dp)) {
-                        MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp), more,
-                            tint = MiuixTheme.colorScheme.onSurfaceSecondary)
-                    }
+                    MiOverflowButton(more, menu, tag)
                 } else {
                     IconButton(onClick = menu, modifier = tag) {
                         Icon(painterResource(R.drawable.ic_m3_more_vert), more)
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.host_active_endpoint), style = caption, color = secondary)
+            // Both labels share a baseline when there is room. Flow long addresses
+            // onto their own line so the address gets the full width of the card.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = inset),
+                maxItemsInEachRow = if (mi) 2 else 1,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(stringResource(R.string.host_active_endpoint), modifier = Modifier.alignByBaseline(),
+                    style = caption, color = secondary)
                 Text(
                     endpoint?.let(HostScreenRenderer::formatEndpoint) ?: stringResource(R.string.host_active_endpoint_pending),
+                    modifier = Modifier.alignByBaseline(),
                     style = if (endpoint != null) body.copy(textDirection = TextDirection.Ltr) else body,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (mi && endpoint == null) secondary else Color.Unspecified,
+                    maxLines = if (mi) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionButton(primary, Modifier.weight(1f).testTag("host.primary.$id"), connect)
+            Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(if (mi) 10.dp else 12.dp)) {
+                val primaryWeight = if (mi && LocalDensity.current.fontScale > 1.15f) 1.2f else 1f
+                ActionButton(primary, Modifier.weight(primaryWeight).testTag("host.primary.$id"), connect)
                 ActionButton(HostAction.APPS, Modifier.weight(1f).testTag("host.apps.$id")) {
                     listener?.onAppsRequested(host)
                 }
@@ -148,20 +164,22 @@ internal fun HostCard(host: HostRuntimeSnapshot, hasRecentStream: Boolean, liste
 private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> Unit) {
     val mi = useMiuix
     val enabled = action != HostAction.CHECKING
+    val actionColor = when {
+        !mi -> Color.Unspecified
+        !enabled -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
+        action == HostAction.APPS -> MiuixTheme.colorScheme.onSecondaryVariant
+        else -> miuixSelectionContent
+    }
     val content: @Composable RowScope.() -> Unit = {
         if (mi) {
             val symbol = when (action) {
                 HostAction.CHECKING, HostAction.RETRY -> MiuixIcons.Symbol.Refresh
-                HostAction.PAIR -> MiuixIcons.Symbol.Key
+                HostAction.PAIR -> MiuixIcons.Symbol.Link
                 HostAction.START, HostAction.RESUME -> MiuixIcons.Symbol.Play
                 HostAction.APPS -> MiuixIcons.Symbol.GridView
             }
-            val colors = MiuixTheme.colorScheme
-            MiIcon(rememberSymbolPainter(symbol, defaultSize = 18.dp), null, tint = when {
-                !enabled -> colors.disabledOnSecondaryVariant
-                action == HostAction.APPS -> colors.onSecondaryVariant
-                else -> colors.primary
-            })
+            MiIcon(rememberSymbolPainter(symbol, weight = SymbolWeights.Medium, defaultSize = 18.dp),
+                null, tint = actionColor)
         } else {
             val icon = when (action) {
                 HostAction.CHECKING, HostAction.RETRY -> R.drawable.ic_m3_restart
@@ -174,17 +192,13 @@ private fun ActionButton(action: HostAction, modifier: Modifier, onClick: () -> 
         Text(stringResource(action.label).trim(), Modifier.padding(start = if (mi) 6.dp else 8.dp),
             style = if (mi) MiuixTheme.textStyles.body2.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                 else MaterialTheme.typography.labelLarge,
-            color = when {
-                !mi -> Color.Unspecified
-                enabled -> MiuixTheme.colorScheme.onSecondaryVariant
-                else -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
-            },
+            color = actionColor,
             textAlign = TextAlign.Center)
     }
     val button = modifier.fillMaxHeight()
     when {
-        mi -> MiButton(onClick, button, enabled = enabled,
-            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp), content = content)
+        mi -> MiButton(onClick, button, enabled = enabled, minHeight = 44.dp,
+            insideMargin = PaddingValues(horizontal = 6.dp, vertical = 10.dp), content = content)
         action == HostAction.APPS -> OutlinedButton(onClick, button, content = content)
         else -> Button(onClick, button, enabled = enabled, content = content)
     }

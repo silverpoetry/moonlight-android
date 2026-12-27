@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -164,6 +165,9 @@ class HomeNavigationTest {
                     if (action == R.string.host_checking) primary.assertIsNotEnabled() else primary.assertIsEnabled()
                     rule.onNodeWithTag("host.apps.desk").assertTextEquals(text(R.string.host_action_apps)).assertIsEnabled()
                     rule.onNodeWithTag("host.menu.desk").assertContentDescriptionEquals(text(R.string.host_options))
+                    if (mi) {
+                        rule.onNodeWithTag("host.menu.desk").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                    }
                     if (snapshot === device && !recent) {
                         rule.onNodeWithText(endpoint, useUnmergedTree = true).performTouchInput { click() }
                         primary.performClick()

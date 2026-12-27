@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isToggleable
@@ -71,6 +73,14 @@ class SettingsScreenRendererTest {
             val position = category.fetchSemanticsNode().positionInRoot.y
             assertTrue(compact < expanded)
             composeRule.runOnIdle { wide.value = true }
+            val featured = composeRule.onNodeWithTag(SettingsScreenRenderer.SECTION_CARD_TEST_TAG_PREFIX + "featured")
+            featured.assertIsSelected()
+            category.assertIsNotSelected()
+            composeRule.runOnIdle {
+                renderer.setContent(settings, settings.sections.indexOfFirst { it.id == "section_video_display" }, "720p", false)
+            }
+            featured.assertIsNotSelected()
+            category.assertIsSelected()
             rail.performScrollToIndex(2)
             composeRule.runOnIdle { wide.value = false }
             rail.assertDoesNotExist()

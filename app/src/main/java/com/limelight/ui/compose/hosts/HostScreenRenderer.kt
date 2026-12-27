@@ -44,9 +44,10 @@ import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Host browser. Host discovery and operations stay in PcView. */
@@ -163,11 +164,11 @@ internal fun HostScreen(state: HostListState, listener: HostScreenRenderer.Liste
                 refresh()
                 scope.launch { angle.animateTo(angle.value + 360f, androidx.compose.animation.core.tween(490)) }
             }) {
-                MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 24.dp),
+                MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh, weight = SymbolWeights.Medium, defaultSize = 24.dp),
                     stringResource(R.string.host_refresh), Modifier.graphicsLayer { rotationZ = angle.value })
             }
             GlassIconButton(onClick = add) {
-                MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Add, defaultSize = 24.dp),
+                MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Add, weight = SymbolWeights.Medium, defaultSize = 24.dp),
                     stringResource(R.string.title_add_pc).trim())
             }
         }, content = content)
@@ -206,7 +207,7 @@ private fun HostPlaceholder(modifier: Modifier, state: HostListState, refresh: (
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (!state.initializationFailed) {
-                if (mi) MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Computer, defaultSize = 64.dp),
+                if (mi) MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.ScreenMirroring, defaultSize = 64.dp),
                     null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
                 else Icon(painterResource(R.drawable.ic_m3_computer), null, Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.primary)
