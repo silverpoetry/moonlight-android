@@ -4,7 +4,6 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 
 import com.limelight.binding.input.GameInputDevice;
-import com.limelight.utils.UiHelper;
 
 import java.util.Objects;
 
@@ -17,8 +16,6 @@ import java.util.Objects;
  */
 public final class AndroidGameMenuController
         implements StreamGameMenuHost.MenuSession {
-    private static final int MENU_WIDTH_DP = 364;
-
     private final FragmentActivity activity;
     private final GameMenuSession<GameMenuFragment> session =
             new GameMenuSession<>();
@@ -50,10 +47,9 @@ public final class AndroidGameMenuController
             return;
         }
 
-        menu = GameMenuFragment.newInstance(
-                UiHelper.dpToPx(activity, MENU_WIDTH_DP));
+        menu = new GameMenuFragment();
         session.open(menu, inputDevice);
-        menu.show(activity.getSupportFragmentManager());
+        menu.show(activity.getSupportFragmentManager(), GameMenuFragment.FRAGMENT_TAG);
     }
 
     public boolean isVisible() {

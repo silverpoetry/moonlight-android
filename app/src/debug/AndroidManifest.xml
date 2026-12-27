@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
+            android:name="com.limelight.testing.GameMenuTestActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name="com.limelight.testing.RegressionHostActivity"
             android:taskAffinity="${applicationId}.regression"
             android:excludeFromRecents="true"

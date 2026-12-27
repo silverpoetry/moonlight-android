@@ -1,17 +1,9 @@
 package com.limelight.ui.gamemenu
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,7 +13,7 @@ import com.limelight.nvstream.input.ControllerPacket
 import com.limelight.ui.gamemenu.bean.GameMenuQuickBean
 import com.limelight.virtualcontrols.layout.VirtualControlElementIds
 
-/** Material 3 element picker used by the virtual-controller layout editor. */
+/** Element picker used by the virtual-controller layout editor. */
 class GamePadAddFragment : ComposeGameMenuDialogFragment() {
     fun interface GamepadElementSelectionListener {
         fun onGamepadElementSelected(bean: GameMenuQuickBean)
@@ -48,30 +40,11 @@ class GamePadAddFragment : ComposeGameMenuDialogFragment() {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(108.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = MenuLayout.listPadding,
+                horizontalArrangement = Arrangement.spacedBy(MenuLayout.gap),
+                verticalArrangement = Arrangement.spacedBy(MenuLayout.gap),
             ) {
-                items(entries, key = { "${it.name}:${it.desc}" }) { entry ->
-                    Card(
-                        modifier = Modifier.clickable { select(entry) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                    ) {
-                        Text(
-                            text = entry.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp),
-                        )
-                        Text(
-                            text = entry.desc,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 10.dp, top = 2.dp, end = 10.dp, bottom = 8.dp),
-                        )
-                    }
-                }
+                menuPresets(entries, ::select)
             }
         }
     }

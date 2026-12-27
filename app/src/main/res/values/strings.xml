@@ -296,7 +296,7 @@
     <string name="game_menu_action_disconnect">Disconnect</string>
     <string name="game_menu_action_quit_stream">Quit stream</string>
     <string name="game_menu_action_rotate">Rotate screen</string>
-    <string name="game_menu_action_performance">Performance information</string>
+    <string name="game_menu_action_performance">Stream stats</string>
     <string name="game_menu_action_virtual_gamepad">Virtual gamepad</string>
     <string name="game_menu_action_virtual_buttons">Virtual buttons</string>
     <string name="game_menu_action_full_keyboard">Full keyboard</string>
@@ -317,10 +317,10 @@
     <string name="game_menu_section_touch_sensitivity">Touch sensitivity</string>
     <string name="game_menu_pointer_title">Mouse and touch</string>
     <string name="game_menu_pointer_mode_section">Input mode</string>
-    <string name="game_menu_pointer_direct_touch_summary">Finger position maps directly to the host screen. Best for touch applications.</string>
-    <string name="game_menu_pointer_mouse_summary">Move the mouse with one finger; send two-finger and multi-finger gestures as touchpad actions.</string>
-    <string name="game_menu_pointer_touchpad_summary">Use the screen as a touchpad with relative one-finger movement and native multi-finger gestures.</string>
-    <string name="game_menu_pointer_disabled_summary">Pause mouse and touch input on the screen.</string>
+    <string name="game_menu_pointer_direct_touch_summary">Touch the host screen directly.</string>
+    <string name="game_menu_pointer_mouse_summary">Tap to position the pointer. Use multiple fingers for gestures.</string>
+    <string name="game_menu_pointer_touchpad_summary">Slide to move the pointer and use touchpad gestures.</string>
+    <string name="game_menu_pointer_disabled_summary">Ignore touch input on this device.</string>
     <string name="game_menu_display_1">Display 1</string>
     <string name="game_menu_display_2">Display 2</string>
     <string name="game_menu_display_3">Display 3</string>
@@ -431,8 +431,10 @@
     <string name="keyboard_save">Save</string>
     <string name="keyboard_key_name">Key name</string>
     <string name="keyboard_chord_value_hint">Choose 1–5 keys</string>
-    <string name="keyboard_mouse_and_wheel">Mouse and wheel</string>
-    <string name="keyboard_function_keys">Function keys</string>
+    <string name="keyboard_mouse_and_wheel">Mouse</string>
+    <string name="game_menu_keys">Keys</string>
+    <string name="game_menu_numpad">Numpad</string>
+    <string name="keyboard_function_keys">Actions</string>
     <string name="keyboard_maximum_keys">You can choose at most 5 keys</string>
     <string name="keyboard_name_required">Enter a key name</string>
     <string name="keyboard_chord_required">Choose a key chord</string>
@@ -796,7 +798,8 @@
     <string name="game_menu_group_power">Power</string>
     <string name="game_menu_shortcuts_title">Shortcuts</string>
     <string name="game_menu_shortcuts_add">Add</string>
-    <string name="game_menu_shortcuts_hint">Tap to send. Custom items can be deleted.</string>
+    <string name="game_menu_shortcuts_hint">Tap a shortcut to send it.</string>
+    <string name="game_menu_shortcuts_empty">Tap Add to create a shortcut.</string>
     <string name="game_menu_touch_sensitivity_title">Touch sensitivity</string>
     <string name="game_menu_reset">Reset</string>
     <string name="game_menu_group_touchpad_pointer">Touchpad pointer</string>
@@ -808,7 +811,7 @@
     <string name="game_menu_scroll_amount">Scroll amount</string>
     <string name="game_menu_controller_mouse">Gamepad mouse</string>
     <string name="game_menu_virtual_controls_title">Virtual controls</string>
-    <string name="game_menu_refresh_layout">Refresh layout</string>
+    <string name="game_menu_refresh_layout">Refresh</string>
     <string name="game_menu_button_haptics">Button haptics</string>
     <string name="game_menu_control_opacity">Control opacity</string>
     <string name="game_menu_control_scale">Control scale</string>
@@ -823,17 +826,17 @@
     <string name="game_menu_color_gray">Gray</string>
 
     <!-- Built-in shortcut labels -->
-    <string name="shortcut_escape">ESC (Exit/menu)</string>
-    <string name="shortcut_f11">F11 (Web fullscreen)</string>
-    <string name="shortcut_alt_f4">Alt + F4 (Close app)</string>
-    <string name="shortcut_alt_enter">Alt + Enter (Window size)</string>
-    <string name="shortcut_windows">Win (Open Start menu)</string>
-    <string name="shortcut_task_manager">Ctrl+Shift+ESC (Task Manager)</string>
-    <string name="shortcut_show_desktop">Win + D (Show desktop)</string>
-    <string name="shortcut_project">Win + P (Display mode)</string>
-    <string name="shortcut_game_bar">Win + G (Open Xbox Game Bar)</string>
-    <string name="shortcut_steam_overlay">Shift + Tab (Open Steam Overlay)</string>
-    <string name="shortcut_move_window_left">Win + Shift + left (Switch desktop)</string>
+    <string name="shortcut_escape">Exit or menu</string>
+    <string name="shortcut_f11">Browser full screen</string>
+    <string name="shortcut_alt_f4">Close app</string>
+    <string name="shortcut_alt_enter">Toggle full screen</string>
+    <string name="shortcut_windows">Start menu</string>
+    <string name="shortcut_task_manager">Task Manager</string>
+    <string name="shortcut_show_desktop">Show desktop</string>
+    <string name="shortcut_project">Display mode</string>
+    <string name="shortcut_game_bar">Xbox Game Bar</string>
+    <string name="shortcut_steam_overlay">Steam overlay</string>
+    <string name="shortcut_move_window_left">Move window left</string>
 
     <!-- Virtual control picker and default layout -->
     <string name="gamepad_dpad">D-pad</string>

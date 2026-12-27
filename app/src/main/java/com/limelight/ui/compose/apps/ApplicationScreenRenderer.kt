@@ -49,8 +49,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.limelight.AppView
 import com.limelight.R
 import com.limelight.grid.AppGridAdapter
+import com.limelight.ui.compose.components.MiLoadingIndicator
 import com.limelight.ui.compose.components.MiOverflowButton
 import com.limelight.ui.compose.components.MiPage
+import com.limelight.ui.compose.components.MiPageAction
 import com.limelight.ui.compose.components.MiSearch
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.components.windowSizeDp
@@ -60,13 +62,10 @@ import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Button as MiButton
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.Icon as MiIcon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiText
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.NoNetwork1
 import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -344,16 +343,15 @@ class ApplicationScreenRenderer(
         val columns = if (windowSizeDp().width >= 720.dp) GridCells.Adaptive(318.dp) else GridCells.Fixed(1)
         val showGrid = !state.offline && !state.loading && state.apps.isNotEmpty()
         MiPage(state.title, grid.takeIf { showGrid }, { listener?.onBackRequested() }, actions = {
-            GlassIconButton(onClick = { listener?.onRefreshRequested() }) {
-                MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 24.dp),
-                    stringResource(R.string.applist_refresh_msg))
+            MiPageAction(R.drawable.ic_m3_restart, R.string.applist_refresh_msg) {
+                listener?.onRefreshRequested()
             }
         }) { modifier, padding ->
             when {
                 !showGrid -> {
                     Column(modifier.padding(padding), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-                        if (state.loading && !state.offline) InfiniteProgressIndicator()
+                        if (state.loading && !state.offline) MiLoadingIndicator()
                         else {
                             if (state.offline) MiIcon(rememberSymbolPainter(MiuixIcons.Symbol.NoNetwork1, defaultSize = 46.dp),
                                 null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)

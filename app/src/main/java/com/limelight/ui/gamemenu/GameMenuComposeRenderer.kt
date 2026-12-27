@@ -1,10 +1,10 @@
 package com.limelight.ui.gamemenu
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,15 +16,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,30 +32,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.limelight.R
 import com.limelight.settings.ui.GameMenuCardLayout
 import com.limelight.ui.compose.components.MiGlyph
-import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.Text as MiText
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -112,11 +101,8 @@ internal class GameMenuComposeRenderer(
     private var editing by mutableStateOf(false)
 
     init {
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
-        )
         composeView.setContent {
-            MoonlightThemeFromSettings {
+            GameMenuTheme {
                 state?.let { currentState ->
                     GameMenuSurface(currentState)
                 }
@@ -181,23 +167,17 @@ internal class GameMenuComposeRenderer(
             modifier = modifier
                 .then(if (useMiuix) Modifier.scrollEndHaptic() else Modifier)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = MenuLayout.inset, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(MenuLayout.gap),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    if (useMiuix) MiText(stringResource(R.string.game_menu_title),
-                        style = MiuixTheme.textStyles.title3)
-                    else Text(
-                        text = stringResource(R.string.game_menu_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    MenuTitle(stringResource(R.string.game_menu_title))
                 }
-                Text(
+                MenuText(
                     text = if (state.menuState.batteryPercent ==
                         GameMenuState.UNKNOWN_BATTERY_PERCENT
                     ) {
@@ -208,7 +188,7 @@ internal class GameMenuComposeRenderer(
                             state.menuState.batteryPercent,
                         )
                     },
-                    style = MaterialTheme.typography.labelLarge,
+                    detail = true,
                 )
             }
 
@@ -216,9 +196,8 @@ internal class GameMenuComposeRenderer(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                MenuText(
                     text = stringResource(R.string.game_menu_quick_actions_title),
-                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
@@ -236,10 +215,10 @@ internal class GameMenuComposeRenderer(
                         }
                         editing = !editing
                     },
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(MenuLayout.target),
                 ) {
                     if (useMiuix) MiGlyph(if (editing) R.drawable.ic_m3_check else R.drawable.ic_m3_edit,
-                        description = stringResource(R.string.game_menu_customize))
+                        size = MenuLayout.icon, description = stringResource(R.string.game_menu_customize))
                     else Icon(
                         painter = painterResource(
                             if (editing) R.drawable.ic_m3_check
@@ -270,11 +249,7 @@ internal class GameMenuComposeRenderer(
                 )
             }
 
-            if (useMiuix) GameMenuSectionLabel(stringResource(R.string.game_menu_input_controls_title))
-            else Text(
-                text = stringResource(R.string.game_menu_input_controls_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            MenuText(stringResource(R.string.game_menu_input_controls_title))
             NavigationGroup(
                 entries = listOf(
                     NavigationEntry(R.id.bt_touch_list, R.string.game_menu_section_mouse_touch, R.drawable.ic_m3_mouse),
@@ -303,18 +278,28 @@ internal class GameMenuComposeRenderer(
             )
             return
         }
-        var dragState by remember(visible) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val minTile = with(LocalDensity.current) { maxOf(62.dp, 12.sp.toDp() * 5.25f) }
+            val columns = ((maxWidth + ACTION_GRID_HORIZONTAL_SPACING) /
+                (minTile + ACTION_GRID_HORIZONTAL_SPACING)).toInt().coerceIn(1, 4)
+            ActionCells(state, cards, visible, columns)
+        }
+    }
+
+    @Composable
+    private fun ActionCells(state: RenderState, cards: List<MenuCard>, visible: Boolean, columns: Int) {
+        var dragState by remember(visible, columns) {
             mutableStateOf<CardDragState?>(null)
         }
         val haptics = LocalHapticFeedback.current
         val density = LocalDensity.current
-        val rowCount = (cards.size + ACTION_COLUMN_COUNT - 1) /
-            ACTION_COLUMN_COUNT
-        val gridHeight = ACTION_TILE_HEIGHT * rowCount +
+        val rowCount = (cards.size + columns - 1) / columns
+        val tileHeight = with(density) { 54.dp + 16.sp.toDp() * 2 }
+        val gridHeight = tileHeight * rowCount +
             ACTION_GRID_VERTICAL_SPACING * (rowCount - 1)
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(ACTION_COLUMN_COUNT),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(gridHeight),
@@ -366,6 +351,7 @@ internal class GameMenuComposeRenderer(
                             dragOffset = nextOffset,
                             itemSize = itemSize,
                             density = density,
+                            columns = columns,
                         )
                         if (reorder == null) {
                             dragState = active.copy(offset = nextOffset)
@@ -388,7 +374,7 @@ internal class GameMenuComposeRenderer(
                         Modifier
                     } else {
                         Modifier.animateItem()
-                    }).fillMaxWidth(),
+                    }).fillMaxWidth().height(tileHeight),
                 )
             }
         }
@@ -434,8 +420,6 @@ internal class GameMenuComposeRenderer(
         val active = isCardActive(state.menuState, card.viewId)
         Column(
             modifier = modifier
-                .height(ACTION_TILE_HEIGHT)
-                .padding(horizontal = 2.dp)
                 .zIndex(if (isDragging) 1f else 0f)
                 .graphicsLayer {
                     translationX = dragOffset.x
@@ -517,7 +501,7 @@ internal class GameMenuComposeRenderer(
             }
             Text(
                 text = card.label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -554,6 +538,7 @@ internal class GameMenuComposeRenderer(
         dragOffset: Offset,
         itemSize: IntSize,
         density: androidx.compose.ui.unit.Density,
+        columns: Int,
     ): GridReorder? {
         if (currentIndex !in 0 until itemCount) return null
 
@@ -568,14 +553,14 @@ internal class GameMenuComposeRenderer(
         val rowDelta = (dragOffset.y / cellHeight.coerceAtLeast(1))
             .roundToInt()
         val targetIndex = (currentIndex + columnDelta +
-            rowDelta * ACTION_COLUMN_COUNT)
+            rowDelta * columns)
             .coerceIn(0, itemCount - 1)
         if (targetIndex == currentIndex) return null
 
-        val fromColumn = currentIndex % ACTION_COLUMN_COUNT
-        val toColumn = targetIndex % ACTION_COLUMN_COUNT
-        val fromRow = currentIndex / ACTION_COLUMN_COUNT
-        val toRow = targetIndex / ACTION_COLUMN_COUNT
+        val fromColumn = currentIndex % columns
+        val toColumn = targetIndex % columns
+        val fromRow = currentIndex / columns
+        val toRow = targetIndex / columns
         return GridReorder(
             targetIndex = targetIndex,
             rebasedOffset = dragOffset - Offset(
@@ -593,53 +578,19 @@ internal class GameMenuComposeRenderer(
 
     @Composable
     private fun NavigationGroup(entries: List<NavigationEntry>) {
-        if (useMiuix) {
-            GameMenuListCard {
-                entries.forEach { entry ->
-                    ArrowPreference(title = stringResource(entry.titleRes),
-                        startAction = { MiGlyph(entry.iconRes, modifier = Modifier.padding(end = 4.dp)) },
-                        onClick = { listener?.onActionRequested(entry.viewId, null, false) })
-                }
-            }
-            return
-        }
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ),
-        ) {
-            entries.forEachIndexed { index, entry ->
-                ListItem(
-                    headlineContent = { Text(stringResource(entry.titleRes)) },
-                    leadingContent = {
-                        Icon(
-                            painter = painterResource(entry.iconRes),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    trailingContent = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_m3_chevron_right),
-                            contentDescription = null,
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable {
-                        listener?.onActionRequested(
-                            entry.viewId,
-                            null,
-                            false,
-                        )
+        GameMenuListCard {
+            entries.forEach { entry ->
+                GameMenuActionRow(
+                    title = stringResource(entry.titleRes),
+                    iconRes = entry.iconRes,
+                    onClick = { listener?.onActionRequested(entry.viewId, null, false) },
+                    trailing = {
+                        Icon(painterResource(R.drawable.ic_m3_chevron_right), null,
+                            Modifier.size(MenuLayout.icon),
+                            tint = if (useMiuix) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                 )
-                if (index != entries.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
             }
         }
     }
@@ -656,9 +607,7 @@ internal class GameMenuComposeRenderer(
     }
 
     private companion object {
-        const val ACTION_COLUMN_COUNT = 4
-        val ACTION_TILE_HEIGHT = 82.dp
         val ACTION_GRID_HORIZONTAL_SPACING = 6.dp
-        val ACTION_GRID_VERTICAL_SPACING = 10.dp
+        val ACTION_GRID_VERTICAL_SPACING = 6.dp
     }
 }

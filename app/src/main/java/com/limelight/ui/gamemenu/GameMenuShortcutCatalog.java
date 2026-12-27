@@ -92,76 +92,76 @@ final class GameMenuShortcutCatalog {
         addBuiltIn(
                 destination,
                 "escape",
-                label(resources, R.string.shortcut_escape,
-                        "ESC (Exit/menu)"),
+                "Esc",
+                label(resources, R.string.shortcut_escape, "Exit or menu"),
                 KeyboardTranslator.VK_ESCAPE);
         addBuiltIn(
                 destination,
                 "f11",
-                label(resources, R.string.shortcut_f11,
-                        "F11 (Web fullscreen)"),
+                "F11",
+                label(resources, R.string.shortcut_f11, "Browser full screen"),
                 KeyboardTranslator.VK_F11);
         addBuiltIn(
                 destination,
                 "alt_f4",
-                label(resources, R.string.shortcut_alt_f4,
-                        "Alt + F4 (Close app)"),
+                "Alt + F4",
+                label(resources, R.string.shortcut_alt_f4, "Close app"),
                 KeyboardTranslator.VK_LMENU,
                 KeyboardTranslator.VK_F4);
         addBuiltIn(
                 destination,
                 "alt_enter",
-                label(resources, R.string.shortcut_alt_enter,
-                        "Alt + Enter (Window size)"),
+                "Alt + Enter",
+                label(resources, R.string.shortcut_alt_enter, "Toggle full screen"),
                 KeyboardTranslator.VK_LMENU,
                 KeyboardTranslator.VK_RETURN);
         addBuiltIn(
                 destination,
                 "windows",
-                label(resources, R.string.shortcut_windows,
-                        "Win (Open Start menu)"),
+                "Win",
+                label(resources, R.string.shortcut_windows, "Start menu"),
                 KeyboardTranslator.VK_LWIN);
         addBuiltIn(
                 destination,
                 "task_manager",
-                label(resources, R.string.shortcut_task_manager,
-                        "Ctrl+Shift+ESC (Task Manager)"),
+                "Ctrl + Shift + Esc",
+                label(resources, R.string.shortcut_task_manager, "Task Manager"),
                 KeyboardTranslator.VK_LCONTROL,
                 KeyboardTranslator.VK_LSHIFT,
                 KeyboardTranslator.VK_ESCAPE);
         addBuiltIn(
                 destination,
                 "show_desktop",
-                label(resources, R.string.shortcut_show_desktop,
-                        "Win + D (Show desktop)"),
+                "Win + D",
+                label(resources, R.string.shortcut_show_desktop, "Show desktop"),
                 KeyboardTranslator.VK_LWIN,
                 KeyboardTranslator.VK_D);
         addBuiltIn(
                 destination,
                 "project",
-                label(resources, R.string.shortcut_project,
-                        "Win + P (Display mode)"),
+                "Win + P",
+                label(resources, R.string.shortcut_project, "Display mode"),
                 KeyboardTranslator.VK_LWIN,
                 KeyboardTranslator.VK_P);
         addBuiltIn(
                 destination,
                 "game_bar",
-                label(resources, R.string.shortcut_game_bar,
-                        "Win + G (Open Xbox Game Bar)"),
+                "Win + G",
+                label(resources, R.string.shortcut_game_bar, "Xbox Game Bar"),
                 KeyboardTranslator.VK_LWIN,
                 KeyboardTranslator.VK_G);
         addBuiltIn(
                 destination,
                 "steam_overlay",
-                label(resources, R.string.shortcut_steam_overlay,
-                        "Shift + Tab (Open Steam Overlay)"),
+                "Shift + Tab",
+                label(resources, R.string.shortcut_steam_overlay, "Steam overlay"),
                 KeyboardTranslator.VK_LSHIFT,
                 KeyboardTranslator.VK_TAB);
         addBuiltIn(
                 destination,
                 "move_window_left",
-                label(resources, R.string.shortcut_move_window_left,
-                        "Win + Shift + left (Switch desktop)"),
+                "Win + Shift + ←",
+                label(resources, R.string.shortcut_move_window_left, "Move window left"),
                 KeyboardTranslator.VK_LWIN,
                 KeyboardTranslator.VK_LSHIFT,
                 KeyboardTranslator.VK_LEFT);
@@ -178,7 +178,8 @@ final class GameMenuShortcutCatalog {
     private static void addBuiltIn(
             Map<String, Entry> destination,
             String id,
-            String name,
+            String chord,
+            String purpose,
             int... keyCodes) {
         short[] keys = new short[keyCodes.length];
         for (int index = 0; index < keyCodes.length; index++) {
@@ -187,8 +188,8 @@ final class GameMenuShortcutCatalog {
         GameMenuShortcut shortcut =
                 GameMenuShortcut.moonlightChord(
                         GameMenuShortcutIds.builtIn(id),
-                        name,
-                        "",
+                        chord,
+                        purpose,
                         keys,
                         false);
         add(destination, new Entry(shortcut));

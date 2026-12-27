@@ -1,9 +1,7 @@
 package com.limelight.ui.gamemenu
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -13,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.theme.useMiuix
 
-/** Compact Material 3 surface for Windows-side session actions. */
+/** Windows commands grouped by task. */
 class GameFunctionFragment : ComposeGameMenuDialogFragment() {
     fun interface ActionSelectionListener {
         fun onActionSelected(title: String, index: Int)
@@ -42,14 +40,7 @@ class GameFunctionFragment : ComposeGameMenuDialogFragment() {
             title = title ?: stringResource(R.string.game_menu_action_windows),
             onBack = ::dismiss,
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    bottom = 8.dp,
-                ),
-            ) {
+            GameMenuList {
                 actionGroup(
                     title = getString(R.string.game_menu_group_windows_tools),
                     actions = listOf(

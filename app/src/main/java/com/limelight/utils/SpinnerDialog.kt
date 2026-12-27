@@ -23,17 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
+import com.limelight.ui.compose.components.MiProgressPanel
 import com.limelight.ui.compose.components.MoonlightDialogSurface
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Activity-owned progress dialog retaining the existing cancellation contract. */
 class SpinnerDialog private constructor(
@@ -98,16 +95,7 @@ class SpinnerDialog private constructor(
                 MoonlightThemeFromSettings {
                     MoonlightDialogSurface(maxWidth = 480.dp) {
                         if (useMiuix) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 36.dp)
-                                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MiText(title, style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium,
-                                        textAlign = TextAlign.Center)
-                                    MiText(messageText, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                }
+                            MiProgressPanel(title, messageText) {
                                 if (cancelCallback != null && cancelEnabled) {
                                     GlassDialogButton(onClick = dialog::cancel, modifier = Modifier.fillMaxWidth()) {
                                         MiText(activity.getString(android.R.string.cancel))

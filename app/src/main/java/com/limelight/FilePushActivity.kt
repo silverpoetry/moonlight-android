@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.components.MiLoadingIndicator
 import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MoonlightActionRow
@@ -52,7 +53,6 @@ import com.limelight.utils.BackNavigationRegistration
 import com.limelight.utils.UiToast
 import java.util.concurrent.Executor
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiProgress
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiText
@@ -287,7 +287,7 @@ private fun FilePushScreen(
                     }
                 }
                 when (state) {
-                    FilePushUiState.LoadingHosts -> item { InfiniteProgressIndicator() }
+                    FilePushUiState.LoadingHosts -> item { MiLoadingIndicator() }
                     is FilePushUiState.HostPicker -> item {
                         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
                             SmallTitle(stringResource(R.string.file_push_host_section))

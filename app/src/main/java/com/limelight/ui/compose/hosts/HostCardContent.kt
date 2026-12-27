@@ -69,7 +69,7 @@ internal fun HostCard(
     host: HostRuntimeSnapshot,
     hasRecentStream: Boolean,
     listener: HostScreenRenderer.Listener?,
-    roomy: Boolean,
+    compact: Boolean,
 ) {
     val id = host.record.identity.id.value
     val state = host.connectionState
@@ -92,18 +92,15 @@ internal fun HostCard(
     val caption = if (mi) styles.footnote1.copy(lineHeight = 20.sp, lineHeightStyle = lines) else type.labelSmall
     val secondary = if (mi) MiuixTheme.colorScheme.onSurfaceVariantSummary else MaterialTheme.colorScheme.onSurfaceVariant
     val content: @Composable ColumnScope.() -> Unit = {
-        val inset = when {
-            !mi -> 0.dp
-            roomy -> 20.dp
-            else -> 16.dp
-        }
+        val inset = if (compact) 16.dp else 20.dp
+        val side = if (mi) inset else 0.dp
         Column(
             Modifier.fillMaxWidth().padding(
-                if (mi) PaddingValues(vertical = inset) else PaddingValues(20.dp),
+                if (mi) PaddingValues(vertical = inset) else PaddingValues(inset),
             ),
-            verticalArrangement = Arrangement.spacedBy(if (mi) inset else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 18.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = inset, end = if (mi) inset - 12.dp else 0.dp),
+            Row(Modifier.fillMaxWidth().padding(start = side, end = if (mi) side - 12.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (mi) 10.dp else 14.dp)) {
                 if (mi) {
@@ -132,11 +129,11 @@ internal fun HostCard(
                     }
                 }
             }
-            // Both labels share a baseline when there is room. Flow long addresses
-            // onto their own line so the address gets the full width of the card.
+            // Use the full address line on tablets. On a compact phone, allow short addresses
+            // to share the label's baseline and wrap longer ones onto their own line.
             FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = inset),
-                maxItemsInEachRow = if (mi) 2 else 1,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = side),
+                maxItemsInEachRow = if (compact) 2 else 1,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -150,8 +147,8 @@ internal fun HostCard(
                     maxLines = if (mi) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(if (mi) 10.dp else 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = side).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)) {
                 val primaryWeight = if (mi && LocalDensity.current.fontScale > 1.15f) 1.2f else 1f
                 ActionButton(primary, Modifier.weight(primaryWeight).testTag("host.primary.$id"), connect)
                 ActionButton(HostAction.APPS, Modifier.weight(1f).testTag("host.apps.$id")) {

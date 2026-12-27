@@ -1,14 +1,15 @@
 package com.limelight.ui.gamemenu
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,21 +17,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.shortcuts.GameMenuShortcut
+import com.limelight.shortcuts.GameMenuShortcutIds
 import com.limelight.ui.compose.components.MiDialogButtons
 import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.gamemenu.bean.GameMenuQuickBean
-import com.limelight.utils.UiHelper
 import com.limelight.utils.UiToast
 import top.yukonga.miuix.kmp.glass.GlassDialog
 
-/** Material 3 shortcut browser; persistence remains owned by GameMenuHost. */
+/** Shortcut browser backed by the current stream session. */
 class GameListQuickFragment : ComposeGameMenuDialogFragment() {
     fun interface ShortcutSelectedListener {
         fun onShortcutSelected(shortcut: GameMenuShortcut)
@@ -69,58 +73,17 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
             title = title ?: stringResource(R.string.game_menu_shortcuts_title),
             onBack = ::dismiss,
             action = {
-                TextButton(onClick = ::showShortcutEditor) {
-                    Text(stringResource(R.string.game_menu_shortcuts_add))
-                }
+                MenuHeaderAction(stringResource(R.string.game_menu_shortcuts_add), ::showShortcutEditor)
             },
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    bottom = 8.dp,
-                ),
-            ) {
-                item {
-                    Text(
-                        text = stringResource(R.string.game_menu_shortcuts_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                item {
+            GameMenuList {
+                if (shortcuts.isEmpty()) item {
+                    GameMenuSectionLabel(stringResource(R.string.game_menu_shortcuts_empty))
+                } else item {
+                    GameMenuSectionLabel(stringResource(R.string.game_menu_shortcuts_hint))
                     GameMenuListCard {
-                        Column {
-                            shortcuts.forEachIndexed { index, shortcut ->
-                                GameMenuActionRow(
-                                    title = shortcut.name,
-                                    summary = shortcut.description.takeIf { it.isNotBlank() },
-                                    iconRes = R.drawable.ic_m3_keyboard,
-                                    trailing = if (shortcut.isEditable) {
-                                        {
-                                            IconButton(onClick = { pendingDelete = shortcut }) {
-                                                if (useMiuix) MiGlyph(R.drawable.ic_m3_delete,
-                                                    description = stringResource(R.string.keyboard_delete))
-                                                else Icon(
-                                                    painter = painterResource(R.drawable.ic_m3_delete),
-                                                    contentDescription = stringResource(R.string.keyboard_delete),
-                                                )
-                                            }
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        shortcutSelectedListener?.onShortcutSelected(shortcut)
-                                    },
-                                )
-                                if (!useMiuix && index != shortcuts.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 44.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                    )
-                                }
-                            }
+                        shortcuts.forEach { shortcut ->
+                            ShortcutRow(shortcut, onDelete = { pendingDelete = shortcut })
                         }
                     }
                 }
@@ -159,6 +122,32 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
         }
     }
 
+    @Composable
+    private fun ShortcutRow(shortcut: GameMenuShortcut, onDelete: () -> Unit) {
+        val builtIn = shortcut.id.startsWith(GameMenuShortcutIds.BUILT_IN_PREFIX)
+        val title = if (builtIn) shortcut.description else shortcut.name
+        val keys = if (builtIn) shortcut.name else shortcut.description
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = MenuLayout.target)
+                .clickable(role = Role.Button) { shortcutSelectedListener?.onShortcutSelected(shortcut) }
+                .padding(start = MenuLayout.inset, end = if (shortcut.isEditable) 0.dp else MenuLayout.inset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MenuText(title, Modifier.weight(1f).padding(vertical = 6.dp))
+            if (keys.isNotBlank()) {
+                MenuText(keys, Modifier.weight(1f), detail = true, textAlign = TextAlign.End)
+            }
+            if (shortcut.isEditable) {
+                val label = stringResource(R.string.keyboard_delete)
+                IconButton(onClick = onDelete) {
+                    if (useMiuix) MiGlyph(R.drawable.ic_m3_delete, size = MenuLayout.icon, description = label)
+                    else Icon(painterResource(R.drawable.ic_m3_delete), label, Modifier.size(MenuLayout.icon))
+                }
+            }
+        }
+    }
+
     private fun loadShortcuts(): List<GameMenuShortcut> =
         GameMenuShortcutCatalog.loadShortcuts(
             host.state.shortcuts,
@@ -167,9 +156,7 @@ class GameListQuickFragment : ComposeGameMenuDialogFragment() {
         )
 
     private fun showShortcutEditor() {
-        val editorWidthPx = UiHelper.dpToPx(requireContext(), 364f)
         val fragment = GameKeyboardUpdateFragment().apply {
-            setWidth(editorWidthPx)
             setTitle(R.string.keyboard_shortcut_setup_title)
             setKeyFrom(1)
             setSelectionListener(::saveShortcut)

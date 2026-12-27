@@ -394,6 +394,34 @@ class HomeNavigationTest {
     }
 
     @Test
+    fun wideHostCardsKeepMaterialWidthsRegardlessOfCount() {
+        val store = InterfaceStyleStore(rule.activity)
+        val before = store.current
+        val devices = List(4) { host("pc$it", "Desk $it", "192.0.2.${it + 1}") }
+        val state = mutableStateOf(HostListState("Moonlight", devices.take(1)))
+        try {
+            rule.runOnUiThread { store.update(InterfaceStyle()) }
+            rule.setContent {
+                MoonlightThemeFromSettings {
+                    MoonlightPageRoot { HomeNavigation({ HostScreen(state.value, null) }, {}, {}) }
+                }
+            }
+            fun width() = rule.onNodeWithTag("host.row.pc0").getUnclippedBoundsInRoot().let { it.right - it.left }
+            val single = width()
+            rule.runOnIdle { state.value = state.value.copy(hosts = devices) }
+            assertEquals(single, width())
+            val viewport = rule.onNodeWithTag("hosts.list").getUnclippedBoundsInRoot()
+            if (viewport.right - viewport.left >= 600.dp) {
+                rule.runOnIdle { store.update(InterfaceStyle(miuix = false)) }
+                rule.onNodeWithTag("mi.topBar").assertDoesNotExist()
+                assertEquals(single.value, width().value, 1f)
+            }
+        } finally {
+            rule.runOnUiThread { store.update(before) }
+        }
+    }
+
+    @Test
     fun miuixShortListUsesSpareHeightAndLongListClearsTheFloatingBar() {
         val store = InterfaceStyleStore(rule.activity)
         val original = store.current
@@ -407,6 +435,16 @@ class HomeNavigationTest {
                 }
             }
             fun top() = rule.onNodeWithTag("host.row.pc0").fetchSemanticsNode().boundsInRoot.top
+            fun assertTopActions() {
+                fun bounds(id: Int) = rule.onNodeWithContentDescription(rule.activity.getString(id).trim())
+                    .assertIsDisplayed().getUnclippedBoundsInRoot()
+                val refresh = bounds(R.string.host_refresh)
+                val add = bounds(R.string.title_add_pc)
+                val gap = maxOf(refresh.left - add.right, add.left - refresh.right)
+                assertTrue("Independent glass actions should not touch ($gap)", gap >= 11.dp)
+                assertEquals(refresh.top.value, add.top.value, 1f)
+            }
+            assertTopActions()
             val first = top()
             val grid = rule.onNodeWithTag("hosts.list")
             val bottom = rule.onNodeWithTag("home.glass")
@@ -417,6 +455,7 @@ class HomeNavigationTest {
                 assertTrue("A single card should not be pinned to the list origin", first > top())
             }
             grid.performScrollToKey("pc11")
+            assertTopActions()
             val barTop = bottom.fetchSemanticsNode().boundsInRoot.top
             for (tag in listOf("host.primary.pc11", "host.apps.pc11")) {
                 val action = rule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot

@@ -61,11 +61,6 @@ internal fun DraggableGameMenuPanel(
                 if (isLandscape) IntOffset(dragOffset.roundToInt(), 0)
                 else IntOffset(0, dragOffset.roundToInt())
             },
-        shape = if (isLandscape) {
-            RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
-        } else {
-            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        },
     ) {
         Box(Modifier.fillMaxSize()) {
             content(

@@ -1,9 +1,7 @@
 package com.limelight.ui.gamemenu
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -39,10 +37,7 @@ class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
             title = stringResource(R.string.game_menu_pointer_title),
             onBack = ::dismiss,
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp),
-            ) {
+            GameMenuList {
                 item {
                     GameMenuSectionLabel(
                         stringResource(R.string.game_menu_pointer_mode_section),
@@ -70,7 +65,7 @@ class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
         onModeSelected: (Int) -> Unit,
     ) {
         GameMenuListCard {
-            androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Column(Modifier.selectableGroup()) {
                 indices.forEachIndexed { position, mode ->
                     GameMenuSelectableRow(
                         title = modeNames[mode],
@@ -80,7 +75,7 @@ class GameMouseTouchFragment : ComposeGameMenuDialogFragment() {
                     )
                     if (!useMiuix && position != indices.count() - 1) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp),
+                            modifier = Modifier.padding(start = 42.dp),
                             color = MaterialTheme.colorScheme.outlineVariant,
                         )
                     }

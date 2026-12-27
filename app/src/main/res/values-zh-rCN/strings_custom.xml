@@ -66,7 +66,7 @@
     <string name="game_menu_action_virtual_buttons">虚拟按键</string>
     <string name="game_menu_action_full_keyboard">全键盘</string>
     <string name="game_menu_action_screen_zoom">画面缩放</string>
-    <string name="game_menu_action_windows">Windows 操作</string>
+    <string name="game_menu_action_windows">系统操作</string>
     <string name="game_menu_action_microphone">麦克风</string>
     <string name="game_menu_action_audio_mute">音频静音</string>
     <string name="game_menu_action_hide_video">关闭画面</string>
@@ -82,10 +82,10 @@
     <string name="game_menu_section_touch_sensitivity">触控灵敏度</string>
     <string name="game_menu_pointer_title">鼠标与触控</string>
     <string name="game_menu_pointer_mode_section">输入模式</string>
-    <string name="game_menu_pointer_direct_touch_summary">手指位置直接对应主机画面，适合触控应用。</string>
-    <string name="game_menu_pointer_mouse_summary">单指移动鼠标，双指和多指手势按触控板动作发送。</string>
-    <string name="game_menu_pointer_touchpad_summary">把屏幕当作触控板，单指相对移动并支持原生多指手势。</string>
-    <string name="game_menu_pointer_disabled_summary">暂停屏幕上的鼠标和触控输入。</string>
+    <string name="game_menu_pointer_direct_touch_summary">将触控操作直接发送到主机</string>
+    <string name="game_menu_pointer_mouse_summary">点按定位鼠标，多指使用触控板手势</string>
+    <string name="game_menu_pointer_touchpad_summary">滑动移动指针，支持原生多指手势</string>
+    <string name="game_menu_pointer_disabled_summary">暂停屏幕上的鼠标和触控操作</string>
     <string name="game_menu_display_1">显示器 1</string>
     <string name="game_menu_display_2">显示器 2</string>
     <string name="game_menu_display_3">显示器 3</string>
@@ -197,8 +197,10 @@
     <string name="keyboard_save">保存</string>
     <string name="keyboard_key_name">按键名称</string>
     <string name="keyboard_chord_value_hint">请选择 1–5 个按键</string>
-    <string name="keyboard_mouse_and_wheel">鼠标与滚轮</string>
-    <string name="keyboard_function_keys">功能按键</string>
+    <string name="keyboard_mouse_and_wheel">鼠标</string>
+    <string name="game_menu_keys">键盘</string>
+    <string name="game_menu_numpad">数字</string>
+    <string name="keyboard_function_keys">功能</string>
     <string name="keyboard_maximum_keys">最多只能选择 5 个按键</string>
     <string name="keyboard_name_required">请输入按键名称</string>
     <string name="keyboard_chord_required">请选择组合键</string>
@@ -361,13 +363,14 @@
     <string name="stream_rumble_format">手柄 #%1$d：震动信号，高 %2$d，低 %3$d</string>
 
     <!-- 串流菜单二级页面 -->
-    <string name="game_menu_windows_actions_title">操作</string>
+    <string name="game_menu_windows_actions_title">Windows 操作</string>
     <string name="game_menu_group_windows_tools">窗口与工具</string>
     <string name="game_menu_group_displays">显示器</string>
     <string name="game_menu_group_power">电源</string>
     <string name="game_menu_shortcuts_title">快捷键</string>
     <string name="game_menu_shortcuts_add">新增</string>
-    <string name="game_menu_shortcuts_hint">点击发送；自定义项目可直接删除</string>
+    <string name="game_menu_shortcuts_hint">点按快捷键发送至主机</string>
+    <string name="game_menu_shortcuts_empty">点按“新增”创建快捷键</string>
     <string name="game_menu_touch_sensitivity_title">触控灵敏度</string>
     <string name="game_menu_reset">重置</string>
     <string name="game_menu_group_touchpad_pointer">触控板指针</string>
@@ -394,17 +397,17 @@
     <string name="game_menu_color_gray">灰色</string>
 
     <!-- 内置快捷键名称 -->
-    <string name="shortcut_escape">ESC（退出/菜单）</string>
-    <string name="shortcut_f11">F11（网页全屏）</string>
-    <string name="shortcut_alt_f4">Alt + F4（关闭应用）</string>
-    <string name="shortcut_alt_enter">Alt + Enter（窗口大小）</string>
-    <string name="shortcut_windows">Win（打开开始菜单）</string>
-    <string name="shortcut_task_manager">Ctrl+Shift+ESC（任务管理器）</string>
-    <string name="shortcut_show_desktop">Win + D（返回桌面）</string>
-    <string name="shortcut_project">Win + P（显示器模式）</string>
-    <string name="shortcut_game_bar">Win + G（打开 Xbox Game Bar）</string>
-    <string name="shortcut_steam_overlay">Shift + Tab（打开 Steam 覆盖层）</string>
-    <string name="shortcut_move_window_left">Win + Shift + 左方向键（切换桌面）</string>
+    <string name="shortcut_escape">退出或菜单</string>
+    <string name="shortcut_f11">网页全屏</string>
+    <string name="shortcut_alt_f4">关闭应用</string>
+    <string name="shortcut_alt_enter">切换全屏</string>
+    <string name="shortcut_windows">开始菜单</string>
+    <string name="shortcut_task_manager">任务管理器</string>
+    <string name="shortcut_show_desktop">显示桌面</string>
+    <string name="shortcut_project">投影模式</string>
+    <string name="shortcut_game_bar">Xbox 游戏栏</string>
+    <string name="shortcut_steam_overlay">Steam 叠加层</string>
+    <string name="shortcut_move_window_left">将窗口移至左侧显示器</string>
 
     <!-- 虚拟控制选择器和默认布局 -->
     <string name="gamepad_dpad">十字键</string>

@@ -29,7 +29,7 @@ class GameMenuComposeRendererTest {
                     ComposeView(context).also { composeView ->
                         renderer = GameMenuComposeRenderer(composeView, null)
                         renderer.update(
-                            defaultState(),
+                            defaultMenuState(),
                             GameMenuCardConfiguration.defaults(emptyList()),
                         )
                     }
@@ -50,23 +50,24 @@ class GameMenuComposeRendererTest {
         }
     }
 
-    private fun defaultState() = GameMenuState(
-        true,
-        false,
-        false,
-        true,
-        false,
-        false,
-        false,
-        75,
-        GameMenuCardLayoutLoadResult.absent(),
-        emptyList(),
-        InputSettings.builder().build(),
-        ControllerSettings.builder().build(),
-        StreamAudioSettings.builder().build(),
-        StreamUiSettings.builder().build(),
-        VirtualControlSettings.builder().build(),
-        VirtualControlEditMode.NONE,
-        VirtualControlEditMode.NONE,
-    )
 }
+
+internal fun defaultMenuState() = GameMenuState(
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    75,
+    GameMenuCardLayoutLoadResult.absent(),
+    emptyList(),
+    InputSettings.builder().build(),
+    ControllerSettings.builder().build(),
+    StreamAudioSettings.builder().build(),
+    StreamUiSettings.builder().build(),
+    VirtualControlSettings.builder().build(),
+    VirtualControlEditMode.NONE,
+    VirtualControlEditMode.NONE,
+)

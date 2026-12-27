@@ -76,9 +76,9 @@ final class GameMenuCardCatalog {
                         context)) {
             cards.add(new Card(
                     shortcut.id,
-                    compactShortcutLabel(
-                            shortcut.shortcut.getName()),
                     shortcut.shortcut.getName(),
+                    shortcut.shortcut.getDescription().isEmpty() ? shortcut.shortcut.getName() :
+                            shortcut.shortcut.getName() + ", " + shortcut.shortcut.getDescription(),
                     R.drawable.ic_m3_keyboard,
                     false,
                     null,
@@ -89,14 +89,5 @@ final class GameMenuCardCatalog {
 
     static String actionCardId(String actionId) {
         return GameMenuCardIds.action(actionId);
-    }
-
-    private static String compactShortcutLabel(String name) {
-        int descriptionStart = name.indexOf(" (");
-        if (descriptionStart < 0) {
-            descriptionStart = name.indexOf("（");
-        }
-        return descriptionStart > 0 ?
-                name.substring(0, descriptionStart) : name;
     }
 }

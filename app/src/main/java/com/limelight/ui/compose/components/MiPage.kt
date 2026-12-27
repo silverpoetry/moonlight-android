@@ -1,11 +1,14 @@
 package com.limelight.ui.compose.components
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -25,12 +28,14 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.TopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -94,6 +99,17 @@ private fun ScrollableState?.hasSavedOffset() = when (this) {
     is LazyGridState -> firstVisibleItemIndex != 0 || firstVisibleItemScrollOffset != 0
     is ScrollState -> value != 0
     else -> false
+}
+
+/** Use one symbol weight and the library's glass touch target across the top bar. */
+@Composable
+internal fun MiPageAction(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    GlassIconButton(onClick = onClick) {
+        Icon(
+            painter = rememberSymbolPainter(miSymbol(icon), weight = SymbolWeights.Medium, defaultSize = 24.dp),
+            contentDescription = stringResource(label).trim(),
+        )
+    }
 }
 
 /** Every scrolling pane owns its header. The bottom bar samples the pager separately. */
@@ -164,7 +180,14 @@ internal fun MiPage(
                             }
                         }
                     },
-                    actions = actions,
+                    actions = {
+                        // Measure the spacing with the controls so the collapsed title can move aside.
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(TopAppBarDefaults.TitleControlSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = actions,
+                        )
+                    },
                 )
             }
         },

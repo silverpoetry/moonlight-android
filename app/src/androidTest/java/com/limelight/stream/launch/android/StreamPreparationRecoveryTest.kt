@@ -4,11 +4,17 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.limelight.MoonlightApplication
 import com.limelight.R
 import com.limelight.binding.PlatformBinding
@@ -20,6 +26,9 @@ import com.limelight.computers.model.HostRecord
 import com.limelight.computers.model.HostRuntimeSnapshot
 import com.limelight.computers.model.PersistedHost
 import com.limelight.nvstream.http.NvApp
+import com.limelight.settings.android.InterfaceStyle
+import com.limelight.settings.android.InterfaceStyleStore
+import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.utils.SpinnerDialog
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -55,6 +64,57 @@ class StreamPreparationRecoveryTest {
         assertNull(target.request(host(running = 0), "local"))
         assertNull(target.request(host(paired = false), "local"))
         assertNull(RecoveryTarget("office", "local", byteArrayOf(1), app).request(host(), "local"))
+    }
+
+    @Test fun miuixLaunchShowsOnePhaseAndCanBeCancelled() {
+        val store = InterfaceStyleStore(rule.activity)
+        val original = store.current
+        var cancellations = 0
+        rule.runOnUiThread { store.update(InterfaceStyle()) }
+        val dialog = SpinnerDialog.displayDialog(rule.activity, "Connecting", "Preparing", true)
+        try {
+            dialog.setCancelAction { cancellations++ }
+            rule.onNodeWithText("Preparing").assertIsDisplayed()
+            dialog.setMessage("Negotiating")
+            rule.onNodeWithText("Preparing").assertDoesNotExist()
+            rule.onNodeWithText("Negotiating").assertIsDisplayed()
+            val bar = rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+                .assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bar.bottom - bar.top <= 5.dp && bar.right - bar.left > 80.dp)
+            rule.onNodeWithText(rule.activity.getString(android.R.string.cancel)).performClick()
+            rule.runOnIdle { assertEquals(1, cancellations) }
+        } finally {
+            dialog.dismiss()
+            rule.runOnUiThread { store.update(original) }
+        }
+    }
+
+    @Test fun pausedRecoveryStopsProgressAndOffersRetryAndExit() {
+        val store = InterfaceStyleStore(rule.activity)
+        val original = store.current
+        val state = mutableStateOf(RecoveryScreen("Waiting"))
+        var retries = 0
+        var exits = 0
+        try {
+            rule.runOnUiThread { store.update(InterfaceStyle()) }
+            rule.setContent {
+                MoonlightThemeFromSettings {
+                    RecoveryPanel("Office", state.value, { retries++ }, { exits++ })
+                }
+            }
+            val progress = rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            progress.assertIsDisplayed()
+            rule.runOnIdle { state.value = RecoveryScreen("Offline", paused = true, canRetry = true) }
+            progress.assertDoesNotExist()
+            rule.onNodeWithText(rule.activity.getString(R.string.recovery_retry_now)).performClick()
+            rule.onNodeWithText(rule.activity.getString(R.string.recovery_exit)).performClick()
+            rule.runOnIdle {
+                assertEquals(1, retries)
+                assertEquals(1, exits)
+            }
+        } finally {
+            rule.runOnUiThread { store.update(original) }
+        }
     }
 
     @Test fun dismissTwiceNeverShowsTheDialogAgain() {

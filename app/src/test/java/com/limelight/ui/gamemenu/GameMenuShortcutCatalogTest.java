@@ -31,6 +31,8 @@ public final class GameMenuShortcutCatalogTest {
         assertEquals(
                 "shortcut:builtin:escape",
                 entries.get(0).id);
+        assertEquals("Esc", entries.get(0).shortcut.getName());
+        assertEquals("Exit or menu", entries.get(0).shortcut.getDescription());
         assertEquals(
                 custom.getId(),
                 entries.get(entries.size() - 1).id);

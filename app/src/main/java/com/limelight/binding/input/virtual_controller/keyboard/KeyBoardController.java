@@ -5,7 +5,6 @@
 package com.limelight.binding.input.virtual_controller.keyboard;
 
 import android.content.Context;
-import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Vibrator;
@@ -14,7 +13,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowMetrics;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -198,13 +196,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
         buttonConfigure.findViewById(R.id.btn_game_virtual_add).setOnClickListener(v -> {
             if(isGamePadMode){
                 GamePadAddFragment fragment=new GamePadAddFragment();
-                if(isLandscape(context)){
-                    WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
-                    Rect bounds = windowMetrics.getBounds();
-                    fragment.setWidth(bounds.width());
-                }else{
-                    fragment.setWidth((context.getResources().getDisplayMetrics().heightPixels*2)/3);
-                }
                 fragment.setTitle(context.getString(
                         R.string.game_menu_gamepad_buttons));
                 fragment.setElementSelectionListener(bean -> {
@@ -214,13 +205,6 @@ public class KeyBoardController implements EditableVirtualControlOverlay {
                 return;
             }
             GameKeyboardUpdateFragment fragment=new GameKeyboardUpdateFragment();
-            if(isLandscape(context)){
-                WindowMetrics windowMetrics = context.getWindowManager().getCurrentWindowMetrics();
-                Rect bounds = windowMetrics.getBounds();
-                fragment.setWidth(bounds.width());
-            }else{
-                fragment.setWidth((context.getResources().getDisplayMetrics().heightPixels*2)/3);
-            }
             fragment.setTitle(R.string.keyboard_chord_title);
             fragment.setSelectionListener(bean -> {
                 addItem(bean);

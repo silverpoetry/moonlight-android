@@ -2,58 +2,49 @@ package com.limelight.ui.gamemenu
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.limelight.R
 import com.limelight.shortcuts.GameMenuShortcutIds
 import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.gamemenu.bean.GameMenuQuickBean
 import com.limelight.utils.UiToast
 import com.limelight.virtualcontrols.layout.VirtualControlElementIds
-import top.yukonga.miuix.kmp.basic.Button as MiButton
-import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiButtonDefaults
-import top.yukonga.miuix.kmp.basic.TabRow
-import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compose shortcut and virtual-control element editor. */
 class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
@@ -87,11 +78,10 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
         val nameLimit = remember { InputTransformation.maxLengthReject(24) }
         var chordLabel by remember { mutableStateOf(chordSelection.displayName) }
         var selectedTab by remember { mutableIntStateOf(0) }
-        val haptics = LocalHapticFeedback.current
         val tabs = if (keyFrom == KEY_FROM_BUTTON_LIST) {
             listOf(
-                R.string.keyboard_full_pc,
-                R.string.keyboard_numeric,
+                R.string.game_menu_keys,
+                R.string.game_menu_numpad,
                 R.string.keyboard_mouse_and_wheel,
                 R.string.keyboard_function_keys,
             )
@@ -99,161 +89,107 @@ class GameKeyboardUpdateFragment : ComposeGameMenuDialogFragment() {
             listOf(R.string.keyboard_full_pc, R.string.keyboard_numeric)
         }
 
+        val presets = selectedTab >= 2
         GameMenuComposePage(
             title = getString(titleRes),
             onBack = ::dismiss,
             action = {
-                TextButton(onClick = {
-                    chordSelection.clear()
-                    chordLabel = ""
-                    name.clearText()
-                }) {
-                    Text(getString(R.string.keyboard_clear))
-                }
-                TextButton(onClick = { saveChord(name.text.toString()) }) {
-                    Text(getString(R.string.keyboard_save))
+                if (!presets) {
+                    MenuHeaderAction(getString(R.string.keyboard_clear)) {
+                        chordSelection.clear()
+                        chordLabel = ""
+                        name.clearText()
+                    }
+                    MenuHeaderAction(getString(R.string.keyboard_save)) { saveChord(name.text.toString()) }
                 }
             },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (useMiuix) GlassTextField(
-                    state = name, inputTransformation = nameLimit,
-                    modifier = Modifier.fillMaxWidth().testTag("shortcut.name"), lineLimits = TextFieldLineLimits.SingleLine,
-                    label = getString(R.string.keyboard_key_name),
-                ) else OutlinedTextField(
-                    state = name,
-                    inputTransformation = nameLimit,
-                    modifier = Modifier.fillMaxWidth().testTag("shortcut.name"),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    label = { Text(getString(R.string.keyboard_key_name)) },
-                )
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Text(
-                        text = chordLabel.ifEmpty {
-                            getString(R.string.keyboard_chord_value_hint)
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+            val keyWidth = with(LocalDensity.current) { maxOf(52.dp, 14.sp.toDp() * 3.5f + 6.dp) }
+            val keys = remember(selectedTab) {
+                when (selectedTab) {
+                    0 -> fullKeyboardKeys()
+                    1 -> numericKeyboardKeys()
+                    else -> emptyList()
                 }
-                if (useMiuix) TabRow(
-                    tabs.map { getString(it) }, selectedTab, { selectedTab = it }, Modifier.fillMaxWidth(),
-                ) else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    tabs.forEachIndexed { index, labelRes ->
-                        SegmentedButton(
-                            selected = selectedTab == index,
-                            onClick = {
-                                if (selectedTab != index) {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.SegmentTick,
-                                    )
-                                    selectedTab = index
-                                }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
-                        ) {
-                            Text(
-                                text = getString(labelRes),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            }
+            val entries = remember(selectedTab) {
+                when (selectedTab) {
+                    2 -> KeyboardPresetFactory.createMouseAndTouchItems(requireContext())
+                    3 -> KeyboardPresetFactory.createFunctionItems(requireContext())
+                    else -> emptyList()
+                }
+            }
+            // One grid owns the form and keys, including while the IME reduces its viewport.
+            key(selectedTab) {
+                val grid = rememberLazyGridState()
+                val focus = LocalFocusManager.current
+                val done = KeyboardActionHandler {
+                    focus.clearFocus()
+                    grid.requestScrollToItem(0)
+                }
+                val shortViewport = with(LocalDensity.current) { 130.dp.roundToPx() }
+                var editingName by remember { mutableStateOf(false) }
+                var viewport by remember { mutableIntStateOf(0) }
+                LaunchedEffect(editingName, viewport) {
+                    // When a landscape IME leaves room for just one row, show the focused
+                    // field instead of the category strip. Keep the rest of the grid scrollable.
+                    if (editingName && viewport in 1 until shortViewport) grid.scrollToItem(1)
+                }
+                LazyVerticalGrid(
+                    state = grid,
+                    columns = GridCells.Adaptive(if (presets) 108.dp else keyWidth),
+                    modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it.height },
+                    contentPadding = MenuLayout.listPadding,
+                    horizontalArrangement = Arrangement.spacedBy(MenuLayout.gap),
+                    verticalArrangement = Arrangement.spacedBy(MenuLayout.gap),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        GameMenuTabs(tabs.map { getString(it) }, selectedTab) { selectedTab = it }
+                    }
+                    if (!presets) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            val field = Modifier.fillMaxWidth().testTag("shortcut.name")
+                                .onFocusChanged { editingName = it.hasFocus }
+                            if (useMiuix) GlassTextField(
+                                state = name, inputTransformation = nameLimit, modifier = field,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                onKeyboardAction = done,
+                                label = if (name.text.isEmpty()) getString(R.string.keyboard_key_name) else "",
+                                useLabelAsPlaceholder = true,
+                                insideMargin = DpSize(12.dp, 12.dp), cornerRadius = 12.dp,
+                            ) else OutlinedTextField(
+                                state = name, inputTransformation = nameLimit, modifier = field,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                onKeyboardAction = done,
+                                label = { MenuText(getString(R.string.keyboard_key_name)) },
+                            )
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            MenuText(
+                                chordLabel.ifEmpty { getString(R.string.keyboard_chord_value_hint) },
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                                detail = chordLabel.isEmpty(), textAlign = TextAlign.Center,
                             )
                         }
                     }
-                }
-                when (selectedTab) {
-                    0 -> KeyGrid(fullKeyboardKeys()) { code, label ->
-                        if (chordSelection.add(code.toString(), label)) {
-                            chordLabel = chordSelection.displayName
-                        } else {
-                            showToast(R.string.keyboard_maximum_keys)
+                    if (presets) {
+                        menuPresets(entries, ::selectPreset)
+                    } else {
+                        items(keys, key = { it.code }) { item ->
+                            MenuTile({
+                                focus.clearFocus()
+                                if (chordSelection.add(item.code.toString(), item.label)) {
+                                    chordLabel = chordSelection.displayName
+                                } else {
+                                    showToast(R.string.keyboard_maximum_keys)
+                                }
+                            }) {
+                                MenuText(item.label, textAlign = TextAlign.Center)
+                            }
                         }
                     }
-                    1 -> KeyGrid(numericKeyboardKeys()) { code, label ->
-                        if (chordSelection.add(code.toString(), label)) {
-                            chordLabel = chordSelection.displayName
-                        } else {
-                            showToast(R.string.keyboard_maximum_keys)
-                        }
-                    }
-                    2 -> PresetGrid(KeyboardPresetFactory.createMouseAndTouchItems(requireContext()))
-                    3 -> PresetGrid(KeyboardPresetFactory.createFunctionItems(requireContext()))
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun KeyGrid(keys: List<KeyEntry>, onSelected: (Int, String) -> Unit) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(48.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(keys, key = { it.code }) { key ->
-                if (useMiuix) {
-                    MiButton(onClick = { onSelected(key.code, key.label) }, minWidth = 0.dp, minHeight = 42.dp,
-                        cornerRadius = 12.dp, insideMargin = PaddingValues(2.dp),
-                        colors = MiButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.surfaceContainer)) {
-                        MiText(key.label, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center)
-                    }
-                } else Surface(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clickable { onSelected(key.code, key.label) },
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = key.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 9.dp),
-                    )
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun PresetGrid(entries: List<GameMenuQuickBean>) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(108.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(entries, key = { "${it.name}:${it.desc}" }) { entry ->
-                Card(
-                    modifier = Modifier.clickable { selectPreset(entry) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ) {
-                    Text(
-                        text = entry.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp),
-                    )
-                    Text(
-                        text = entry.desc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 10.dp, top = 2.dp, end = 10.dp, bottom = 8.dp),
-                    )
                 }
             }
         }

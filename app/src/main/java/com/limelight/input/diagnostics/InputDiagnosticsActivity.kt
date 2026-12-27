@@ -33,6 +33,7 @@ import com.limelight.BaseActivity
 import com.limelight.R
 import com.limelight.ui.compose.components.MiGlyph
 import com.limelight.ui.compose.components.MiPage
+import com.limelight.ui.compose.components.MiPageAction
 import com.limelight.ui.compose.components.MoonlightScreen
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
@@ -41,7 +42,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiText
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Presentation for local input-device diagnostics. */
@@ -164,9 +164,7 @@ private fun InputDiagnosticsScreen(
     if (useMiuix) {
         val scroll = rememberScrollState()
         MiPage(stringResource(R.string.input_diagnostics_title), scroll, onBack, actions = {
-            GlassIconButton(onClick = onRefresh) {
-                MiGlyph(R.drawable.ic_m3_restart, description = stringResource(R.string.input_diagnostics_refresh))
-            }
+            MiPageAction(R.drawable.ic_m3_restart, R.string.input_diagnostics_refresh, onRefresh)
         }) { modifier, padding ->
             Column(modifier.verticalScroll(scroll).padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

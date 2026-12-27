@@ -16,10 +16,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limelight.R
 import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.components.MiProgressPanel
 import com.limelight.ui.compose.components.MoonlightDialogSurface
 import com.limelight.ui.compose.theme.useMiuix
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class RecoveryScreen(val detail: String = "", val canRetry: Boolean = false, val paused: Boolean = false)
 
@@ -29,27 +28,26 @@ internal fun RecoveryPanel(host: String, screen: RecoveryScreen, retry: () -> Un
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding(), contentAlignment = Alignment.Center) {
         MoonlightDialogSurface(maxWidth = 390.dp) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (!screen.paused) {
-                    if (mi) InfiniteProgressIndicator() else CircularProgressIndicator(Modifier.size(28.dp))
-                }
-                Text(
-                    if (screen.paused) stringResource(R.string.recovery_paused) else stringResource(R.string.recovery_title, host),
-                    style = if (mi) MiuixTheme.textStyles.title3 else MaterialTheme.typography.titleLarge,
-                    color = colors.onSurface, textAlign = TextAlign.Center,
-                )
-                Text(screen.detail, style = if (mi) MiuixTheme.textStyles.body2 else MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
-                val cancel = stringResource(R.string.recovery_exit)
-                val confirm = stringResource(R.string.recovery_retry_now)
-                if (mi) {
+            val title = if (screen.paused) stringResource(R.string.recovery_paused)
+                else stringResource(R.string.recovery_title, host)
+            val cancel = stringResource(R.string.recovery_exit)
+            val confirm = stringResource(R.string.recovery_retry_now)
+            if (mi) {
+                MiProgressPanel(title, screen.detail, active = !screen.paused) {
                     MiDialogButtons(onCancel = exit, onConfirm = retry, confirmText = confirm,
                         enabled = screen.canRetry, cancelText = cancel)
-                } else {
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (!screen.paused) CircularProgressIndicator(Modifier.size(28.dp))
+                    Text(title, style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface, textAlign = TextAlign.Center)
+                    Text(screen.detail, style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         TextButton(onClick = exit) { Text(cancel) }
                         TextButton(onClick = retry, enabled = screen.canRetry) { Text(confirm) }

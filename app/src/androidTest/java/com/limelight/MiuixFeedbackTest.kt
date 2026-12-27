@@ -25,6 +25,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -34,6 +35,7 @@ import com.limelight.ui.compose.components.MiPage
 import com.limelight.ui.compose.components.MiSwitchRow
 import com.limelight.ui.compose.theme.MoonlightPageRoot
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.ui.gamemenu.GameMenuControlGroup
 import com.limelight.ui.gamemenu.GameMenuSliderRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,7 +66,9 @@ class MiuixFeedbackTest {
     fun draggingSliderEmitsStepAndEdgeFeedback() {
         var current by mutableIntStateOf(0)
         render {
-            GameMenuSliderRow("Volume", current, 0, 10) { current = it }
+            GameMenuControlGroup("Input", R.string.game_menu_scroll_amount, largestValue = "10") {
+                GameMenuSliderRow(stringResource(R.string.game_menu_scroll_amount), current, 0, 10) { current = it }
+            }
         }
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .performTouchInput { swipe(Offset(1f, center.y), Offset(width - 1f, center.y), 500L) }

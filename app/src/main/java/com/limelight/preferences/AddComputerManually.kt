@@ -68,6 +68,7 @@ import com.limelight.computers.reachability.Ipv4SubnetMatcher
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.ui.compose.components.MiDialogButtons
+import com.limelight.ui.compose.components.MiLoadingIndicator
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
 import com.limelight.ui.compose.theme.useMiuix
 import com.limelight.ui.hosts.HostUiOperationController
@@ -78,7 +79,6 @@ import java.net.InterfaceAddress
 import java.net.NetworkInterface
 import java.util.Collections
 import java.util.concurrent.Executor
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold as MiScaffold
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -382,7 +382,7 @@ private fun AddComputerDialog(
                         keyboardOptions = addressKeyboard,
                         onKeyboardAction = { if (!operationInProgress) onConfirm() },
                         trailingIcon = if (operationInProgress) { {
-                            InfiniteProgressIndicator(Modifier.padding(end = 16.dp), size = 22.dp)
+                            MiLoadingIndicator(Modifier.padding(end = 16.dp))
                         } } else null,
                     )
                     MiText(errorMessage ?: stringResource(R.string.host_example, stringResource(R.string.addpc_address_placeholder)),

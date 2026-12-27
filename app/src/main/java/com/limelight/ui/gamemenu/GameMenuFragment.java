@@ -3,7 +3,6 @@ package com.limelight.ui.gamemenu;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -16,21 +15,14 @@ import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.settings.audio.StreamAudioSettingsUpdate;
 import com.limelight.settings.ui.GameMenuCardLayout;
 import com.limelight.shortcuts.GameMenuShortcut;
-import com.limelight.ui.BaseFragmentDialog.BaseGameMenuDialog;
 import com.limelight.utils.BackNavigationRegistration;
-import com.limelight.utils.UiHelper;
 
 import java.util.List;
 
-/**
- * Description
- * Date: 2024-10-20
- * Time: 16:07
- */
-public class GameMenuFragment extends BaseGameMenuDialog
+/** Stream menu actions and navigation. */
+public class GameMenuFragment extends GameMenuWindowFragment
         implements View.OnClickListener {
     public static final String FRAGMENT_TAG = "stream_game_menu";
-    private static final String ARG_WIDTH_PX = "width_px";
     private static final long POWER_MENU_STEP_DELAY_MS = 200;
 
     private final Handler mainHandler =
@@ -41,14 +33,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
     private BackNavigationRegistration backNavigationRegistration;
     private GameMenuComposeRenderer composeRenderer;
     private Runnable pendingDismissedAction;
-
-    public static GameMenuFragment newInstance(int widthPx) {
-        GameMenuFragment fragment = new GameMenuFragment();
-        Bundle arguments = new Bundle();
-        arguments.putInt(ARG_WIDTH_PX, widthPx);
-        fragment.setArguments(arguments);
-        return fragment;
-    }
 
     @Override
     public void onAttach(@NonNull Context context) {
@@ -61,30 +45,22 @@ public class GameMenuFragment extends BaseGameMenuDialog
     }
 
     @Override
-    public void onDetach() {
-        mainHandler.removeCallbacksAndMessages(null);
-        pendingDismissedAction = null;
+    public void onDestroyView() {
         if (composeRenderer != null) {
             composeRenderer.destroy();
             composeRenderer = null;
         }
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onDetach() {
+        mainHandler.removeCallbacksAndMessages(null);
+        pendingDismissedAction = null;
         host = null;
         menuState = null;
         hostProvider = null;
         super.onDetach();
-    }
-
-    @Override
-    public String getFragmentTag() {
-        return FRAGMENT_TAG;
-    }
-
-    @Override
-    public int getViewSize() {
-        Bundle arguments = getArguments();
-        return arguments != null ?
-                arguments.getInt(ARG_WIDTH_PX, super.getViewSize()) :
-                super.getViewSize();
     }
 
     public void refreshMicrophoneState() {
@@ -143,20 +119,13 @@ public class GameMenuFragment extends BaseGameMenuDialog
     }
 
     @Override
-    public int getLayoutRes() {
-        return R.layout.dialog_game_menu_compose;
-    }
-
-    @Override
-    public void bindView(View v) {
-        super.bindView(v);
+    protected void bindContent(@NonNull ComposeView composeView) {
         host = resolveHost();
         if (host == null) {
             throw new IllegalStateException(
                     "GameMenuHost is not initialized");
         }
         menuState = host.getState();
-        ComposeView composeView = v.findViewById(R.id.game_menu_compose);
         composeRenderer = new GameMenuComposeRenderer(
                 composeView,
                 new GameMenuComposeRenderer.Listener() {
@@ -206,11 +175,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
         refreshComposeMenu();
     }
 
-    @Override
-    protected boolean usesLegacyViewChrome() {
-        return false;
-    }
-
     private void refreshComposeMenu() {
         if (composeRenderer == null || host == null) {
             return;
@@ -232,11 +196,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
                 getActivity(),
                 menuState.getShortcuts(),
                 includeBuiltInShortcuts);
-    }
-
-    @Override
-    public float getDimAmount() {
-        return super.getDimAmount();
     }
 
     @Override
@@ -291,7 +250,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
         //操作 或 显示器
         if(v.getId()==R.id.btn_soft_function || v.getId()==R.id.btn_windows_actions){
             GameFunctionFragment fragment=new GameFunctionFragment();
-            fragment.setWidth(UiHelper.dpToPx(getActivity(),364));
             fragment.setTitle(getString(
                     R.string.game_menu_windows_actions_title));
             fragment.setActionSelectionListener(new GameFunctionFragment.ActionSelectionListener() {
@@ -442,7 +400,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
 
         if(v.getId()==R.id.bt_quick_list){
             GameListQuickFragment fragment=new GameListQuickFragment();
-            fragment.setWidth(UiHelper.dpToPx(getActivity(),364));
             fragment.setTitle(getString(
                     R.string.game_menu_shortcuts_title));
             fragment.setHideBuiltInShortcuts(
@@ -458,7 +415,6 @@ public class GameMenuFragment extends BaseGameMenuDialog
         if(v.getId()==R.id.bt_touch_list){
             GameMouseTouchFragment fragment =
                     new GameMouseTouchFragment();
-            fragment.setWidth(UiHelper.dpToPx(getActivity(),364));
             fragment.show(getParentFragmentManager());
             return;
         }
@@ -466,14 +422,12 @@ public class GameMenuFragment extends BaseGameMenuDialog
         if(v.getId()==R.id.bt_touch_sensitivity){
             GameTouchSensitivityFragment fragment =
                     new GameTouchSensitivityFragment();
-            fragment.setWidth(UiHelper.dpToPx(getActivity(),364));
             fragment.show(getParentFragmentManager());
             return;
         }
 
         if(v.getId()==R.id.bt_virtual_view){
             GameMenuVirtualViewFragment fragment=new GameMenuVirtualViewFragment();
-            fragment.setWidth(UiHelper.dpToPx(getActivity(),364));
             fragment.show(getParentFragmentManager());
             return;
         }

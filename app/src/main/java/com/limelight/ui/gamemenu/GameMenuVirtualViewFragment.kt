@@ -5,18 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +25,9 @@ import com.limelight.binding.input.virtual_controller.keyboard.VirtualControlEdi
 import com.limelight.settings.virtualcontrols.VirtualControlSettings
 import com.limelight.settings.virtualcontrols.VirtualControlSettingsUpdate
 import com.limelight.ui.compose.theme.useMiuix
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
-/** Live Material 3 editor for virtual gamepad and virtual-key presentation. */
+/** Live editor for virtual gamepad and virtual-key presentation. */
 class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
     private val host: GameMenuHost
         get() = (requireActivity() as GameMenuHostProvider).gameMenuHost
@@ -58,22 +50,15 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
             title = stringResource(R.string.game_menu_virtual_controls_title),
             onBack = ::dismiss,
             action = {
-                TextButton(onClick = { host.updateVirtualView() }) {
-                    Text(stringResource(R.string.game_menu_refresh_layout))
-                }
+                MenuHeaderAction(stringResource(R.string.game_menu_refresh_layout)) { host.updateVirtualView() }
             },
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    bottom = 10.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            GameMenuList {
                 item {
-                    GameMenuControlGroup(stringResource(R.string.game_menu_virtual_gamepad)) {
+                    GameMenuControlGroup(
+                        stringResource(R.string.game_menu_virtual_gamepad),
+                        R.string.game_menu_control_opacity, R.string.game_menu_control_scale, largestValue = "180%",
+                    ) {
                         ModeSelector(
                             selected = gamepadMode,
                             onSelected = {
@@ -102,7 +87,10 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
                     }
                 }
                 item {
-                    GameMenuControlGroup(stringResource(R.string.game_menu_virtual_keys)) {
+                    GameMenuControlGroup(
+                        stringResource(R.string.game_menu_virtual_keys),
+                        R.string.game_menu_keyboard_opacity, R.string.game_menu_keyboard_height, largestValue = "400 dp",
+                    ) {
                         ModeSelector(
                             selected = keyMode,
                             onSelected = {
@@ -145,33 +133,12 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
         selected: VirtualControlEditMode,
         onSelected: (VirtualControlEditMode) -> Unit,
     ) {
-        val haptics = LocalHapticFeedback.current
         val options = listOf(
             stringResource(R.string.game_menu_edit_mode_default) to VirtualControlEditMode.ACTIVE,
             stringResource(R.string.game_menu_edit_mode_layout) to VirtualControlEditMode.MOVE_BUTTONS,
         )
-        if (useMiuix) {
-            TabRow(options.map { it.first }, options.indexOfFirst { it.second == selected }.coerceAtLeast(0),
-                onTabSelected = { if (options[it].second != selected) onSelected(options[it].second) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            return
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (label, mode) ->
-                SegmentedButton(
-                    selected = selected == mode,
-                    onClick = {
-                        if (selected != mode) {
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.SegmentTick,
-                            )
-                            onSelected(mode)
-                        }
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                )
-            }
+        GameMenuTabs(options.map { it.first }, options.indexOfFirst { it.second == selected }) {
+            onSelected(options[it].second)
         }
     }
 
@@ -189,7 +156,7 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
                 items = values.mapIndexed { i, value -> names.getOrElse(i) { value } },
                 selectedIndex = values.indexOf(selected).coerceAtLeast(0),
                 onSelectedIndexChange = { if (selected != values[it]) onSelected(values[it]) },
-                insideMargin = PaddingValues(vertical = 10.dp), backdrop = null,
+                insideMargin = PaddingValues(vertical = 4.dp), backdrop = null,
             )
             return
         }
@@ -227,34 +194,13 @@ class GameMenuVirtualViewFragment : ComposeGameMenuDialogFragment() {
         settings: VirtualControlSettings,
         onSelected: (Int) -> Unit,
     ) {
-        val haptics = LocalHapticFeedback.current
         val options = listOf(
             stringResource(R.string.game_menu_color_black) to 0xF0000000.toInt(),
             stringResource(R.string.game_menu_color_white) to 0xF0FFFFFF.toInt(),
             stringResource(R.string.game_menu_color_gray) to 0xFF888888.toInt(),
         )
-        if (useMiuix) {
-            TabRow(options.map { it.first }, options.indexOfFirst { it.second == settings.normalColor }.coerceAtLeast(0),
-                onTabSelected = { if (options[it].second != settings.normalColor) onSelected(options[it].second) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            return
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (label, color) ->
-                SegmentedButton(
-                    selected = settings.normalColor == color,
-                    onClick = {
-                        if (settings.normalColor != color) {
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.SegmentTick,
-                            )
-                            onSelected(color)
-                        }
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                )
-            }
+        GameMenuTabs(options.map { it.first }, options.indexOfFirst { it.second == settings.normalColor }) {
+            onSelected(options[it].second)
         }
     }
 }
