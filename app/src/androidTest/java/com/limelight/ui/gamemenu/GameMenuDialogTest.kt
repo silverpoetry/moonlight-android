@@ -108,8 +108,8 @@ class GameMenuDialogTest {
         }
     }
 
-    private fun textSize(id: Int, heading: Boolean = false): Float {
-        val label = hasText(rule.activity.getString(id))
+    private fun textSize(id: Int, heading: Boolean = false, vararg args: Any): Float {
+        val label = hasText(rule.activity.getString(id, *args))
         val results = mutableListOf<TextLayoutResult>()
         val matcher = if (heading) label and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) else label
         rule.onNode(matcher, useUnmergedTree = true)
@@ -117,13 +117,26 @@ class GameMenuDialogTest {
         return results.single().layoutInput.style.fontSize.value
     }
 
+    private fun assertCompactMenuText() {
+        assertEquals(16f, textSize(R.string.game_menu_title, heading = true), 0f)
+        assertEquals(14f, textSize(R.string.game_menu_quick_actions_title, heading = true), 0f)
+        assertEquals(14f, textSize(R.string.game_menu_input_controls_title, heading = true), 0f)
+        assertEquals(14f, textSize(R.string.game_menu_section_mouse_touch), 0f)
+        assertEquals(12f, textSize(R.string.game_menu_battery_percent, false, 75), 0f)
+        assertEquals(11f, textSize(R.string.game_menu_action_performance), 0f)
+    }
+
+    @Test
+    fun materialUsesTheCompactMenuSizes() {
+        rule.runOnUiThread { InterfaceStyleStore(rule.activity).update(InterfaceStyle(miuix = false)) }
+        show(GameMenuFragment())
+        assertCompactMenuText()
+    }
+
     @Test
     fun menuLabelsRespectHierarchyAndTriggerTheirTileAction() {
         show(GameMenuFragment())
-        val panel = textSize(R.string.game_menu_title, heading = true)
-        val section = textSize(R.string.game_menu_quick_actions_title, heading = true)
-        val tile = textSize(R.string.game_menu_action_performance)
-        assertTrue(panel > section && section >= tile && tile >= 14f)
+        assertCompactMenuText()
         val stats = rule.activity.getString(R.string.game_menu_action_performance)
         rule.onNodeWithText(stats).assertHasClickAction().performScrollTo()
         rule.onNodeWithText(stats, useUnmergedTree = true).performTouchInput { click() }
@@ -145,10 +158,9 @@ class GameMenuDialogTest {
         }
         assertTrue("Unexpected category colour in the shortcut menu", coloured < 5)
         mouse.performClick()
-        val page = textSize(R.string.game_menu_pointer_title, heading = true)
-        val option = textSize(R.string.mouse_mode_multitouch)
-        val summary = textSize(R.string.game_menu_pointer_direct_touch_summary)
-        assertTrue(panel > page && page > option && option > summary)
+        assertEquals(18f, textSize(R.string.game_menu_pointer_title, heading = true), 0f)
+        assertEquals(16f, textSize(R.string.mouse_mode_multitouch), 0f)
+        assertEquals(13f, textSize(R.string.game_menu_pointer_direct_touch_summary), 0f)
     }
 
     @Test

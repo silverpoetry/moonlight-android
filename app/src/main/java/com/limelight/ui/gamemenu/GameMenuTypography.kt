@@ -20,7 +20,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Use the same roles to lay out and render the overlay. Keep native controls on their own theme. */
 internal enum class MenuType {
-    PanelTitle, PageTitle, Section, Action, Tile, Control, Summary,
+    PanelTitle, PanelCaption, PanelInfo, PanelLink,
+    PageTitle, Section, Action, Tile, Control, Summary,
 }
 
 @Composable
@@ -28,7 +29,10 @@ internal fun menuTextStyle(type: MenuType): TextStyle {
     val style = if (useMiuix) {
         val fonts = MiuixTheme.textStyles
         when (type) {
-            MenuType.PanelTitle -> fonts.title3
+            MenuType.PanelTitle -> fonts.headline2
+            MenuType.PanelCaption -> fonts.footnote2
+            MenuType.PanelInfo -> fonts.footnote1.copy(fontSize = 12.sp)
+            MenuType.PanelLink -> fonts.body2
             MenuType.PageTitle -> fonts.title4
             MenuType.Section -> fonts.subtitle
             MenuType.Action -> fonts.headline2
@@ -38,7 +42,10 @@ internal fun menuTextStyle(type: MenuType): TextStyle {
     } else {
         val fonts = MaterialTheme.typography
         when (type) {
-            MenuType.PanelTitle -> fonts.titleLarge
+            MenuType.PanelTitle -> fonts.titleMedium
+            MenuType.PanelCaption -> fonts.labelSmall
+            MenuType.PanelInfo -> fonts.bodySmall
+            MenuType.PanelLink -> fonts.bodyMedium
             MenuType.PageTitle -> fonts.titleMedium.copy(fontSize = 18.sp)
             MenuType.Section, MenuType.Tile -> fonts.labelLarge
             MenuType.Action -> fonts.titleMedium
@@ -47,13 +54,15 @@ internal fun menuTextStyle(type: MenuType): TextStyle {
         }
     }
     val weight = when (type) {
-        MenuType.PanelTitle, MenuType.PageTitle, MenuType.Action, MenuType.Tile -> FontWeight.Medium
+        MenuType.PanelTitle -> if (useMiuix) FontWeight.Medium else style.fontWeight
+        MenuType.PanelCaption, MenuType.PageTitle, MenuType.Action, MenuType.Tile -> FontWeight.Medium
         else -> style.fontWeight
     }
     val leading = when (type) {
-        MenuType.PanelTitle, MenuType.PageTitle -> 7
-        MenuType.Action, MenuType.Control, MenuType.Section -> 6
-        MenuType.Tile, MenuType.Summary -> 5
+        MenuType.PageTitle -> 7
+        MenuType.PanelTitle, MenuType.PanelLink, MenuType.Action, MenuType.Control, MenuType.Section -> 6
+        MenuType.PanelCaption, MenuType.Tile, MenuType.Summary -> 5
+        MenuType.PanelInfo -> 4
     }
     return style.copy(fontWeight = weight, lineHeight = (style.fontSize.value + leading).sp)
 }
@@ -67,7 +76,7 @@ internal fun MenuText(
     textAlign: TextAlign = TextAlign.Start,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    val secondary = type == MenuType.Summary || type == MenuType.Section
+    val secondary = type == MenuType.Summary || type == MenuType.Section || type == MenuType.PanelInfo
     val tint = when {
         color != Color.Unspecified -> color
         useMiuix -> if (secondary) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface

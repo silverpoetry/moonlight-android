@@ -198,7 +198,7 @@ internal class GameMenuComposeRenderer(
                         )
                     },
                     modifier = Modifier.padding(end = MenuLayout.inset),
-                    type = MenuType.Summary,
+                    type = MenuType.PanelInfo,
                 )
             }
 
@@ -288,7 +288,7 @@ internal class GameMenuComposeRenderer(
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
-            val style = menuTextStyle(MenuType.Tile)
+            val style = menuTextStyle(MenuType.PanelCaption)
             val minTile = with(density) { maxOf(62.dp, style.fontSize.toDp() * 4.5f) }
             val columns = ((maxWidth + ACTION_GRID_HORIZONTAL_SPACING) /
                 (minTile + ACTION_GRID_HORIZONTAL_SPACING)).toInt().coerceIn(1, 4)
@@ -537,7 +537,7 @@ internal class GameMenuComposeRenderer(
             }
             MenuText(
                 text = card.label,
-                type = MenuType.Tile,
+                type = MenuType.PanelCaption,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
             )
@@ -613,22 +613,34 @@ internal class GameMenuComposeRenderer(
 
     @Composable
     private fun NavigationGroup(entries: List<NavigationEntry>) {
+        fun open(entry: NavigationEntry) {
+            listener?.onActionRequested(entry.viewId, null, false)
+        }
         GameMenuListCard {
-            entries.forEach { entry ->
-                val title = stringResource(entry.titleRes)
-                val open: () -> Unit = { listener?.onActionRequested(entry.viewId, null, false) }
-                if (useMiuix) {
-                    ArrowPreference(
-                        title = title,
-                        startAction = {
-                            MiGlyph(entry.iconRes, Modifier.padding(end = 4.dp),
-                                size = 22.dp, tint = MiuixTheme.colorScheme.onSurfaceSecondary)
-                        },
-                        insideMargin = PaddingValues(horizontal = MenuLayout.inset, vertical = 8.dp),
-                        onClick = open,
-                    )
-                } else {
-                    GameMenuActionRow(title, entry.iconRes, open) {
+            if (useMiuix) {
+                // ArrowPreference reads headline1 internally. Scope the compact size to these links.
+                val links = MiuixTheme.textStyles.copy(headline1 = menuTextStyle(MenuType.PanelLink))
+                MiuixTheme(textStyles = links) {
+                    entries.forEach { entry ->
+                        ArrowPreference(
+                            title = stringResource(entry.titleRes),
+                            startAction = {
+                                MiGlyph(entry.iconRes, Modifier.padding(end = 4.dp),
+                                    size = 22.dp, tint = MiuixTheme.colorScheme.onSurfaceSecondary)
+                            },
+                            insideMargin = PaddingValues(horizontal = MenuLayout.inset, vertical = 8.dp),
+                            onClick = { open(entry) },
+                        )
+                    }
+                }
+            } else {
+                entries.forEach { entry ->
+                    GameMenuActionRow(
+                        title = stringResource(entry.titleRes),
+                        iconRes = entry.iconRes,
+                        onClick = { open(entry) },
+                        type = MenuType.PanelLink,
+                    ) {
                         Icon(painterResource(R.drawable.ic_m3_chevron_right), null,
                             Modifier.size(MenuLayout.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

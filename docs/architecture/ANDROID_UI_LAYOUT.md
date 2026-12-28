@@ -16,7 +16,7 @@ Use `GameMenuWindowFragment` for the main menu and all subpages. Recalculate fro
 | --- | --- |
 | Landscape | Anchor at the end. Use half the activity width clamped to 280–320 dp, within available bounds. |
 | Portrait | Anchor at the bottom center. Limit width to 480 dp and height to the smaller of 368 dp and two thirds of the activity. |
-| Hierarchy | Use `MenuType` for text and measurement. In Miuix use 20 sp for the panel title, 18 sp for subpages, 17 sp for native navigation, 16 sp for choices, 14 sp for group headings, tiles and compact controls, and 13 sp for summaries. Preserve system and interface scaling. |
+| Hierarchy | Use `MenuType` for text and measurement. The main menu uses a 16 sp title, 14 sp group headings and navigation, 12 sp battery text and 11 sp icon captions. Subpages keep 18 sp titles, 16 sp choices, 14 sp groups, presets and compact controls, and 13 sp summaries. Preserve system and interface scaling. |
 | Layout | Use 12 dp gutters, 6 dp group spacing, 14 dp card corners and a 48 dp minimum for ordinary action rows. Keep text free to wrap. |
 | Controls | Choose Miuix or Material primitives from the active theme. Keep slider steps, endpoints, switch drags and haptics. Give a selectable row a single accessible action. |
 | Sliders | Measure translated labels and the widest value with units per group. Align both columns. Stack the whole group if less than 128 dp remains for the track. |

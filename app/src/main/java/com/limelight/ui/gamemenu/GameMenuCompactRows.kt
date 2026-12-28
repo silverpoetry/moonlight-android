@@ -86,6 +86,7 @@ internal fun GameMenuActionRow(
     title: String,
     iconRes: Int,
     onClick: () -> Unit,
+    type: MenuType = MenuType.Action,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
@@ -96,7 +97,7 @@ internal fun GameMenuActionRow(
     ) {
         if (useMiuix) MiGlyph(iconRes, size = MenuLayout.icon)
         else Icon(painterResource(iconRes), null, Modifier.size(MenuLayout.icon), MaterialTheme.colorScheme.primary)
-        MenuText(title, Modifier.weight(1f).padding(vertical = 8.dp))
+        MenuText(title, Modifier.weight(1f).padding(vertical = 8.dp), type)
         trailing?.invoke(this)
     }
 }
