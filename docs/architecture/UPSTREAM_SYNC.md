@@ -42,8 +42,9 @@ and keep the outstanding items below on the review list.
 
 Keep the existing host store, MIUIX and Material presentation, input, cursor,
 clipboard, file transfer, microphone and negotiated stream extensions. Preserve
-the current Android SDK range. Leave automatic roaming and player replacement
-policy for separate measurement.
+the current Android SDK range. For the subsequent Android-only recovery changes and the new native pin
+`9b715090ade0`, see [stream session lifecycle](STREAM_SESSION_LIFECYCLE.md#recovery-after-a-network-interruption).
+The reviewed upstream checkpoints above remain unchanged.
 
 Keep ENet aca8784 and nanors b1e3c22 pinned. Revisit 7e101c2 with the shard
 limits and statistics supported by the local library. The legacy loss reporter

@@ -85,6 +85,66 @@ Release 覆盖安装还需要记录：设备序列号、旧版本包名、安装
    之后的后续步骤失败，确认对应的设置快照和身份文件恢复到导入前状态。
 7. 在已有主机、已有配对和自定义设置的真实设备上覆盖安装，再重复一次完整导出/导入。
 
+## Android 短断与切网验收
+
+使用独立测试实例、临时证书和仅含 Desktop 的配置。只为 non-root debug 测试包登记测试证书。
+不要向测试包导入生产主机、私钥或用户配置。实例与测试使用固定的 29089 基础端口。
+`LiveRecoveryTest` 未传入测试主机公钥证书时跳过，使用 AndroidJUnitRunner 的
+`recoveryHostCert` 参数传入 Base64 编码的 PEM 公钥证书。每次测试后销毁测试实例。
+
+- 模拟器通过 `10.0.2.2` 访问测试主机。分别运行 `offlineThenOnlineResumesWithoutLeavingThePlayer`
+  和 `switchToMobileThenCancelSecondOutage`。确认原 Activity、Surface 和运行中的应用仍在，
+  第二次断网后按一次返回可以取消，网络恢复后不会自行启动。`fullHandoff=true` 仅用于对照原完整恢复路径。
+- `roamRounds` 可设 1 至 30。`retireCellular=true` 在 Wi-Fi 成为默认后再关闭蜂窝，
+  区分原流继续和旧路真正失效。`inputFixture=true` 增加独立输入回显检查。确认通道经 ADB
+  reverse 转发本地 TCP 29977，测试端等待 READY，通过真实串流发送 F24，主机观察到按键后才返回 ACK。
+- 真机仅显式运行 `briefGapsKeepTheSamePlayerAndSession`，使用 `loopbackFixture=true`。
+  夹具把独立测试主机的 HTTP、HTTPS、RTSP 和三路媒体端口映射到回环地址。TCP 29976 接收
+  毫秒数并返回 OK，按约定时长双向丢弃测试流的 UDP 数据。分别测 300、1000、3000 毫秒，
+  确认会话编号保持不变、Surface 未销毁、恢复后有新呈现时间戳和按键回显。该用例不切换真机无线电。
+- 依据 RoamLab 日志区分新画面与按键回显。短断从设定的丢弃期结束开始计时，换网从系统确认目标默认
+  网络开始计时。主动关闭旧蜂窝的对照从关闭命令返回计时。呈现采样有轮询误差。另行记录真机 SIM 卡
+  双向切换时间、无法恢复和平台限制，不能直接套用模拟器数据。
+
+### 短断测试工具
+
+在 Windows 独立用户会话运行，仅启用测试版 Sunshine、桌面应用和临时配对。主机名设为
+`Moonlight-Recovery-Test`，串流基础端口设为 29089，监听地址设为 `127.0.0.1`。
+启动 non-root debug 客户端，创建独立主机时登记测试客户端的公钥证书 `files/client.crt`。
+测试会自己插入并移除主机记录。每次只测试一个设备。
+
+1. 运行 `python tools/roaming/echo.py` 等待 F24。仅观察测试时发来的 F24，不在有 F24
+   快捷键绑定的桌面上运行。设置 `ANDROID_SERIAL` 并执行 `adb reverse tcp:29977 tcp:29977`。
+   模拟器通过 `10.0.2.2` 访问独立主机，可跳过下面的 UDP 转发步骤。
+2. 真机另开终端运行 `go run ./tools/roaming/relay.go host`。在单独的 PowerShell 窗口中为
+   ARM64 测试机交叉编译，部署后把进程留在前台。执行前确认测试端口、临时文件名均未被占用。
+
+```powershell
+$env:GOOS = "android"
+$env:GOARCH = "arm64"
+$env:CGO_ENABLED = "0"
+go build -o "$env:TEMP/roam-relay-arm64" ./tools/roaming/relay.go
+adb push "$env:TEMP/roam-relay-arm64" /data/local/tmp/roam-test
+adb shell chmod 700 /data/local/tmp/roam-test
+foreach ($port in 29084,29089,29110,29975,29976) {
+    adb reverse "tcp:$port" "tcp:$port"
+}
+adb shell /data/local/tmp/roam-test device
+```
+
+3. 在另一个已选定相同设备的终端运行测试。`RECOVERY_HOST_CERT` 指向独立主机的公开 PEM 证书。
+   使用 AndroidJUnitRunner 传递证书，避免打印证书或写入仓库。
+
+```powershell
+$cert = [Convert]::ToBase64String([IO.File]::ReadAllBytes($env:RECOVERY_HOST_CERT))
+$case = 'com.limelight.stream.launch.android.LiveRecoveryTest#briefGapsKeepTheSamePlayerAndSession'
+adb shell am instrument -w -e recoveryHostCert $cert -e class $case -e loopbackFixture true -e roamRounds 30 com.silverpoetry.moonlight.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+4. 测试结束后终止本次启动的转发、回显和测试主机进程。使用 `adb reverse --remove tcp:端口`
+   逐项释放本次建立的映射，移除设备上的临时程序。转发器仅监听回环地址，用 TCP 在 ADB 上
+   传送带长度前缀的 UDP 数据报。时延包含测试转发开销，不能作为运营商网络性能指标。
+
 ## 原生协议测试
 
 `moonlight-common-c` 是 Git 子模块，拥有独立的 CMake/CTest 套件。Android 的 `ndk-build`

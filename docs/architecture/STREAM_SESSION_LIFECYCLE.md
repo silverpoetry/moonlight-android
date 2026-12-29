@@ -40,27 +40,50 @@ delivering new callbacks through the session controller.
 
 ## Recovery after a network interruption
 
-`StreamHealthMonitor` samples the attached decoder's latest frame number once
-per second. The foreground player tolerates nine seconds without progress,
-or three seconds when the original default network is gone. Continued frames
-keep the player alive across a route change. A transport disconnect and a
-stall use the same terminal presentation gate. A paused player defers the
-handoff until it resumes. A real stop drops that intent.
+The foreground player owns one `PlayerRecovery` for the life of its window.
+The Android default-network callback is a hint. Video packets, whole decoder
+inputs, output buffers and presentation callbacks measure different progress.
+A default change starts a cancellable, read-only probe on the candidate
+network. DNS and sockets belong to that network for the control requests.
+No process-wide bind or cellular request is needed. The player keeps the old
+stream as long as it progresses, including when a previous cellular network
+remains usable after Wi-Fi becomes the default.
 
-`StreamRecoveryActivity` owns the waiting UI and a single cancellable attempt.
-It waits for a default route (including LAN without Internet validation) and
-for the preceding transport to release its resources. It uses a read-only
-probe of the original host's known addresses. It checks the paired identity,
-certificate, client and running app, then uses a new prepared session in
-resume-only mode. The transport checks the authenticated server information
-again before sending `/resume`. This path never requests `/cancel` or `/launch`.
+| Observation | Action |
+| --- | --- |
+| Brief silence, same route or no alternative | Keep the current transport. Cancel active contacts, release held input and suppress new input while stalled. The no-progress deadline is 9 seconds. |
+| Packets resume, whole frames still missing | Request an IDR after 500 ms without a frame, at most once per 1.5 seconds. |
+| Whole frames arrive, decoder output is stuck | Request a local decoder restart and keyframe once per stall after 2.5 seconds. Replace the transport if output still has not advanced after 9 seconds. |
+| New route, old traffic stopped | Allow 350–750 ms depending on RTT. Require old network loss or a recent verified candidate for early replacement. Otherwise allow 3 seconds. |
+| Transport terminates | Apply the same foreground and error gates. Defer while paused. Explicit exit cancels outstanding work. |
 
-Transient failures back off for 1, 2, 4, 8 and then 10 seconds. Offline waiting
-does not spend attempts. The ten-attempt limit survives a short-lived player.
-Sustained video progress for 15 seconds resets it. The user can retry in place
-or leave the stream. The player owns the new session only after its visible
-surface attaches. Cancellation tears down the probe, route listener and any
-unclaimed preparation.
+If replacement is necessary, the player retires the old transport exactly
+once. The optional Android lost-route stop uses the normal teardown with an
+80 ms final reliable disconnect budget. Ordinary stops keep the two-second
+budget. The stop completion notification and native bridge lease prevent a
+new transport from claiming resources while the previous one is stopping.
+A network change invalidates pending results and cancels unclaimed work.
+
+The original host ID, certificate, local client and running app must match.
+The transport asks for authenticated server information again and checks
+the route before sending a single standard `/resume`. Recovery never issues
+`/launch` or `/cancel`. The host can only identify a running app by app ID.
+This cannot distinguish two launches of the same app.
+
+Each attempt creates a fresh staged decoder and a single-use controller.
+On success the original activity adopts the prepared session and its existing
+valid surface. Input waits for new video and a presentation callback. Codecs
+which batch callbacks may use two new output observations after 500 ms.
+The delayed recovery panel appears after 2.5 seconds. Back cancels recovery.
+External displays retain the full activity handoff. The debug test suite can
+also request it as a control.
+
+Offline waiting consumes no attempts. Read-only retries start at 250 ms,
+transport retries at one second, with a ten-second ceiling. Only consecutive
+failures contribute to backoff. A successful switch to another network with
+fresh video resets the attempt budget. Same-route restarts still require
+15 seconds of progress to reset it. Automatic recovery stops at 10 attempts
+or 90 seconds per incident. A paused recovery requires explicit user action.
 
 ## Remaining ownership migration
 
