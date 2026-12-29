@@ -52,8 +52,8 @@ class SpinnerDialog private constructor(
             val dialog = progress
             progress = null
             cancelCallback = null
-            synchronized(rundownDialogs) { rundownDialogs.remove(this) }
-            dialog?.takeIf { it.isShowing }?.dismiss()
+            ActivityDialogs.existing(activity)?.progress?.remove(this)
+            dialog?.dismissIfOwned()
         }
     }
 
@@ -127,8 +127,8 @@ class SpinnerDialog private constructor(
         }
         progress = dialog
         dialog.setContentView(content)
-        synchronized(rundownDialogs) { rundownDialogs.add(this) }
         dialog.show()
+        ActivityDialogs.of(activity).progress.add(this)
         dialog.window?.apply {
             setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -145,7 +145,7 @@ class SpinnerDialog private constructor(
         closed = true
         val action = cancelCallback
         cancelCallback = null
-        synchronized(rundownDialogs) { rundownDialogs.remove(this) }
+        ActivityDialogs.existing(activity)?.progress?.remove(this)
         progress = null
         if (finish && cancelEnabled) {
             if (action != null) action.run() else activity.finish()
@@ -153,8 +153,6 @@ class SpinnerDialog private constructor(
     }
 
     companion object {
-        private val rundownDialogs = ArrayList<SpinnerDialog>()
-
         @JvmStatic
         fun displayDialog(
             activity: Activity,
@@ -167,12 +165,9 @@ class SpinnerDialog private constructor(
 
         @JvmStatic
         fun closeDialogs(activity: Activity) {
-            val matches = synchronized(rundownDialogs) {
-                rundownDialogs.filter { it.activity === activity }.also {
-                    rundownDialogs.removeAll(it.toSet())
-                }
+            activity.runOnUiThread {
+                ActivityDialogs.existing(activity)?.progress?.toList()?.forEach { it.dismiss() }
             }
-            matches.forEach { it.dismiss() }
         }
     }
 }

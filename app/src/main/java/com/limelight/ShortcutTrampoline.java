@@ -607,7 +607,7 @@ public class ShortcutTrampoline extends Activity {
 
         dismissBlockingSpinner();
 
-        Dialog.closeDialogs();
+        Dialog.closeDialogs(this);
         releaseServiceConnection();
         finish();
     }

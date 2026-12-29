@@ -31,7 +31,7 @@ import com.limelight.ui.compose.theme.useMiuix
 import top.yukonga.miuix.kmp.basic.Text as MiText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Activity-owned message dialog with process-wide rundown support. */
+/** Activity-owned message dialog. Only an explicit user action runs its completion. */
 class Dialog private constructor(
     private val activity: Activity,
     private val title: String,
@@ -41,7 +41,7 @@ class Dialog private constructor(
     private var alert: android.app.Dialog? = null
 
     override fun run() {
-        if (activity.isFinishing) return
+        if (activity.isFinishing || activity.isDestroyed) return
         val platformDialog = ComponentDialog(activity)
         platformDialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         platformDialog.setCancelable(false)
@@ -106,10 +106,8 @@ class Dialog private constructor(
         }
         alert = platformDialog
         platformDialog.setContentView(content)
-        synchronized(rundownDialogs) {
-            rundownDialogs.add(this)
-        }
         platformDialog.show()
+        ActivityDialogs.of(activity).messages.add(this)
         platformDialog.window?.apply {
             setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             setDimAmount(0.45f)
@@ -120,26 +118,24 @@ class Dialog private constructor(
         }
     }
 
-    private fun dismissAndRun() {
-        synchronized(rundownDialogs) {
-            rundownDialogs.remove(this)
-        }
-        alert?.dismiss()
+    private fun dismiss() {
+        val dialog = alert ?: return
         alert = null
-        runOnDismiss.run()
+        ActivityDialogs.existing(activity)?.messages?.remove(this)
+        dialog.dismissIfOwned()
+    }
+
+    private fun dismissAndRun() {
+        if (alert == null) return
+        dismiss()
+        if (!activity.isDestroyed) runOnDismiss.run()
     }
 
     companion object {
-        private val rundownDialogs = ArrayList<Dialog>()
-
         @JvmStatic
-        fun closeDialogs() {
-            val dialogs = synchronized(rundownDialogs) {
-                rundownDialogs.toList().also { rundownDialogs.clear() }
-            }
-            dialogs.forEach { dialog ->
-                dialog.alert?.takeIf { it.isShowing }?.dismiss()
-                dialog.alert = null
+        fun closeDialogs(activity: Activity) {
+            activity.runOnUiThread {
+                ActivityDialogs.existing(activity)?.messages?.toList()?.forEach { it.dismiss() }
             }
         }
 

@@ -659,7 +659,7 @@ public class PcView extends BaseActivity {
     protected void onStop() {
         super.onStop();
         if (streamLauncher != null) streamLauncher.onOwnerStopped();
-        Dialog.closeDialogs();
+        Dialog.closeDialogs(this);
     }
 
     private void tryAutoReconnect() {
@@ -809,7 +809,7 @@ public class PcView extends BaseActivity {
     private void handlePairingResult(
             HostRuntimeSnapshot snapshot,
             HostPairingController.Result result) {
-        Dialog.closeDialogs();
+        Dialog.closeDialogs(this);
         if (result.isSuccessful()) {
             // Preserve the legacy pairing-entry contract for both a newly
             // completed pair and a host that reports it was already paired.

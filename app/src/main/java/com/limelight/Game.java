@@ -1346,7 +1346,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         if (connectingIndicator != null) {
             connectingIndicator.dismiss();
         }
-        Dialog.closeDialogs();
+        Dialog.closeDialogs(this);
 
         if (virtualControlsController != null) {
             virtualControlsController.hideAll();

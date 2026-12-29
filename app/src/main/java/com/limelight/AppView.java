@@ -653,7 +653,7 @@ public class AppView extends BaseActivity {
         }
 
         SpinnerDialog.closeDialogs(this);
-        Dialog.closeDialogs();
+        Dialog.closeDialogs(this);
 
         if (managerServiceBound) {
             unbindService(serviceConnection);

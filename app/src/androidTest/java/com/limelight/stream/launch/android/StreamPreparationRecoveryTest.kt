@@ -29,6 +29,8 @@ import com.limelight.nvstream.http.NvApp
 import com.limelight.settings.android.InterfaceStyle
 import com.limelight.settings.android.InterfaceStyleStore
 import com.limelight.ui.compose.theme.MoonlightThemeFromSettings
+import com.limelight.utils.ActivityDialogs
+import com.limelight.utils.Dialog
 import com.limelight.utils.SpinnerDialog
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -124,6 +126,44 @@ class StreamPreparationRecoveryTest {
             spinner.dismiss()
         }
         rule.onNodeWithText("Waiting").assertDoesNotExist()
+    }
+
+    @Test fun staleOwnerCannotDismissAnotherPlayersWindowOrRunItsAction() {
+        val owner = rule.activity
+        var completions = 0
+        Dialog.displayDialog(owner, "Previous failure", "Connection stopped") { completions++ }
+        rule.onNodeWithText("Previous failure").assertIsDisplayed()
+        rule.activityRule.scenario.recreate()
+        val current = rule.activity
+        assertNotSame(owner, current)
+        rule.runOnUiThread {
+            assertNull(ActivityDialogs.existing(owner))
+            Dialog.displayDialog(current, "Current session", "Connection failed") { completions++ }
+            Dialog.closeDialogs(owner)
+            assertEquals(1, ActivityDialogs.existing(current)?.messages?.size)
+        }
+        rule.onNodeWithText("Current session").assertIsDisplayed()
+        rule.onNodeWithText(current.getString(android.R.string.ok)).performClick()
+        rule.runOnIdle { assertEquals(1, completions) }
+    }
+
+    @Test fun programmaticDismissalIsIdempotentAndDoesNotTriggerCancellation() {
+        val owner = rule.activity
+        var callbacks = 0
+        rule.runOnUiThread {
+            Dialog.displayDialog(owner, "Failure", "Message") { callbacks++ }
+            val progress = SpinnerDialog.displayDialog(owner, "Launch", "Waiting", true)
+            progress.setCancelAction { callbacks++ }
+            repeat(2) {
+                Dialog.closeDialogs(owner)
+                SpinnerDialog.closeDialogs(owner)
+            }
+        }
+        rule.runOnIdle {
+            assertEquals(0, callbacks)
+            assertTrue(ActivityDialogs.existing(owner)!!.messages.isEmpty())
+            assertTrue(ActivityDialogs.existing(owner)!!.progress.isEmpty())
+        }
     }
 
     @Test fun cancelAndImmediatelyRelaunchOnSilentHost() = exerciseSilentHost(false)
