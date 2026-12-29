@@ -1,5 +1,9 @@
 package com.limelight.stream.launch.android
 
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -126,6 +130,25 @@ class StreamPreparationRecoveryTest {
             spinner.dismiss()
         }
         rule.onNodeWithText("Waiting").assertDoesNotExist()
+    }
+
+    @Test fun recoveryStartsWithThePlayersOrientationBeforeWindowCreation() {
+        val owner = rule.activity
+        fun orientation(adaptive: Boolean, orientation: Int): Int {
+            val entry = StreamRecoveryActivity.entryFor(adaptive, orientation)
+            val info = owner.packageManager.getActivityInfo(
+                ComponentName(owner, entry), PackageManager.ComponentInfoFlags.of(0))
+            assertFalse(info.exported)
+            return info.screenOrientation
+        }
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            orientation(false, Configuration.ORIENTATION_LANDSCAPE))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            orientation(false, Configuration.ORIENTATION_PORTRAIT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            orientation(true, Configuration.ORIENTATION_LANDSCAPE))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            orientation(true, Configuration.ORIENTATION_PORTRAIT))
     }
 
     @Test fun staleOwnerCannotDismissAnotherPlayersWindowOrRunItsAction() {

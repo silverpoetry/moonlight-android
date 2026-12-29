@@ -1,7 +1,8 @@
 package com.limelight.stream.launch.android
 
 import android.content.ComponentName
-import android.content.Context
+import android.app.Activity
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.ConnectivityManager
@@ -11,7 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Replaces the retired singleTask player without exposing the launcher or reusing its
  * decoder. This foreground owner is the only one allowed to start/cancel a resume.
  */
-class StreamRecoveryActivity : BaseActivity() {
+open class StreamRecoveryActivity : BaseActivity() {
     private val coordinator get() = (application as MoonlightApplication).streamSessionCoordinator
     private val manager by lazy { getSystemService(ConnectivityManager::class.java)!! }
     private lateinit var policy: StreamRecoveryPolicy
@@ -89,11 +90,12 @@ class StreamRecoveryActivity : BaseActivity() {
         }
         target = RecoveryTarget(pending.hostId, client, certificate,
             NvApp(pending.appName ?: "app", pending.appId, pending.supportsHdr()))
-        StreamOrientationController.applyRecoveryOrientation(this, intent.getBooleanExtra(PORTRAIT, false))
+        // Register cancellation before the first composition, including the first
+        // frame after the player gives up its window.
+        onBackPressedDispatcher.addCallback(this) { finish() }
         policy = StreamRecoveryPolicy(intent.getIntExtra(EXTRA_RECOVERY_ATTEMPTS, 0))
         val host = intent.getStringExtra(EXTRA_HOST_NAME) ?: pending.hostId
         setContent {
-            BackHandler { finish() }
             MoonlightThemeFromSettings {
                 RecoveryPanel(host, screen, ::retry, ::finish)
             }
@@ -292,14 +294,23 @@ class StreamRecoveryActivity : BaseActivity() {
     }
 
     companion object {
-        private const val PORTRAIT = "RecoveryPortrait"
+        // A runtime setRequestedOrientation comes too late for the initial window.
+        // Match the visible player before launch to avoid a second rotation and
+        // a transient loss of focus while the first Back event is dispatched.
+        internal fun entryFor(adaptive: Boolean, orientation: Int): Class<out StreamRecoveryActivity> =
+            when {
+                adaptive -> StreamRecoveryActivity::class.java
+                orientation == Configuration.ORIENTATION_PORTRAIT -> PortraitRecoveryActivity::class.java
+                else -> LandscapeRecoveryActivity::class.java
+            }
 
         @JvmStatic
-        fun intentFor(context: Context, source: StreamLaunchRequest, attempts: Int) =
-            Intent(context, StreamRecoveryActivity::class.java)
+        fun intentFor(context: Activity, source: StreamLaunchRequest, attempts: Int): Intent {
+            val configuration = context.resources.configuration
+            val entry = entryFor(StreamOrientationController.isAdaptiveWindow(context, configuration),
+                configuration.orientation)
+            return Intent(context, entry)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                .putExtra(PORTRAIT, context.resources.configuration.orientation ==
-                    android.content.res.Configuration.ORIENTATION_PORTRAIT)
                 .putExtra(EXTRA_HOST_ID, source.hostId)
                 .putExtra(EXTRA_HOST_NAME, source.hostName)
                 .putExtra(EXTRA_UNIQUE_ID, source.clientId)
@@ -308,5 +319,12 @@ class StreamRecoveryActivity : BaseActivity() {
                 .putExtra(EXTRA_APP_NAME, source.appName)
                 .putExtra(EXTRA_APP_HDR, source.supportsHdr())
                 .putExtra(EXTRA_RECOVERY_ATTEMPTS, attempts)
+        }
     }
 }
+
+/** Compact-screen entry that inherits the landscape player's initial window shape. */
+class LandscapeRecoveryActivity : StreamRecoveryActivity()
+
+/** Compact-screen entry that inherits the portrait player's initial window shape. */
+class PortraitRecoveryActivity : StreamRecoveryActivity()

@@ -28,13 +28,6 @@ public final class StreamOrientationController {
                         portraitRequested));
     }
 
-    /** Preserve the player's aspect on phones while leaving resizable windows free. */
-    public static void applyRecoveryOrientation(Activity activity, boolean portrait) {
-        if (!isAdaptiveWindow(activity, activity.getResources().getConfiguration())) {
-            applyInitialGameOrientation(activity, portrait);
-        }
-    }
-
     public static void applyGameOrientation(
             Activity activity,
             StreamOrientationRequest request) {
@@ -55,7 +48,8 @@ public final class StreamOrientationController {
         apply(activity, mode);
     }
 
-    private static boolean isAdaptiveWindow(
+    /** Shared decision for the initial player window and its recovery owner. */
+    public static boolean isAdaptiveWindow(
             Activity activity, Configuration configuration) {
         if (configuration.smallestScreenWidthDp >=
                 ADAPTIVE_SMALLEST_WIDTH_DP) {
