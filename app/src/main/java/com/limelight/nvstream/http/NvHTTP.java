@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.function.LongConsumer;
-import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.StringReader;
 import java.net.Inet4Address;
@@ -86,6 +85,8 @@ public class NvHTTP {
     public static final int LONG_CONNECTION_TIMEOUT = 5000;
     public static final int READ_TIMEOUT = 7000;
     private static final int LONG_PROBE_TIMEOUT_MS = 10000;
+    static final int MAX_SERVER_INFO_BYTES = 256 * 1024;
+    private static final int MAX_CONTROL_XML_BYTES = 16 * 1024 * 1024;
 
     // Bound the entire call, including TLS and slow partial responses. Pairing has
     // its own lifecycle because waiting for a user to enter a PIN is intentional.
@@ -105,6 +106,7 @@ public class NvHTTP {
     private HttpUrl baseUrlHttp;
 
     private int httpsPort;
+    private String discoveredHostId;
     
     private OkHttpClient httpClientLongConnectTimeout;
     private OkHttpClient httpClientLongConnectNoReadTimeout;
@@ -254,6 +256,8 @@ public class NvHTTP {
         httpClientLongConnectTimeout = new OkHttpClient.Builder()
                 .connectionPool(new ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
                 .hostnameVerifier(hv)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .readTimeout(READ_TIMEOUT, TimeUnit.MILLISECONDS)
                 .connectTimeout(LONG_CONNECTION_TIMEOUT, TimeUnit.MILLISECONDS)
                 .proxy(Proxy.NO_PROXY)
@@ -263,8 +267,6 @@ public class NvHTTP {
                 .connectionPool(new ConnectionPool(4, 60, TimeUnit.SECONDS))
                 .readTimeout(60, TimeUnit.SECONDS)
                 .writeTimeout(60, TimeUnit.SECONDS)
-                .followRedirects(false)
-                .followSslRedirects(false)
                 .build();
         fileTlsState.setSessionReuseEnabled("1");
 
@@ -281,8 +283,10 @@ public class NvHTTP {
     public HttpUrl getHttpsUrl(boolean likelyOnline) throws IOException {
         if (httpsPort == 0) {
             // Fetch the HTTPS port if we don't have it already
-            httpsPort = getHttpsPort(openHttpConnectionToString(likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout,
-                    baseUrlHttp, "serverinfo"));
+            String discovery = openHttpConnectionToString(likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout,
+                    baseUrlHttp, "serverinfo");
+            discoveredHostId = serverIdentity(discovery);
+            httpsPort = getHttpsPort(discovery);
         }
 
         return new HttpUrl.Builder().scheme("https").host(baseUrlHttp.host()).port(httpsPort).build();
@@ -360,7 +364,7 @@ public class NvHTTP {
                 currentTag.pop();
                 break;
             case (XmlPullParser.TEXT):
-                if (currentTag.peek().equals(tagname)) {
+                if (!currentTag.empty() && currentTag.peek().equals(tagname)) {
                     return xpp.getText();
                 }
                 break;
@@ -388,7 +392,12 @@ public class NvHTTP {
         // 0xFFFFFFFF, which will cause Integer.parseInt() to throw a NumberFormatException due
         // to exceeding Integer.MAX_VALUE. We'll get the desired error code of -1 by just casting
         // the resulting long into an int.
-        int statusCode = (int)Long.parseLong(xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_code"));
+        int statusCode;
+        try {
+            statusCode = (int) Long.parseLong(xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_code"));
+        } catch (NumberFormatException malformed) {
+            throw new HostHttpResponseException(-1, "Invalid XML response status");
+        }
         if (statusCode != 200) {
             String statusMsg = xpp.getAttributeValue(XmlPullParser.NO_NAMESPACE, "status_message");
             if (statusCode == -1 && "Invalid".equals(statusMsg)) {
@@ -401,29 +410,50 @@ public class NvHTTP {
         }
     }
     
+    /** Keep transport provenance with the response, even across a pairing fallback. */
+    public static final class ServerInfoResponse {
+        public final String xml;
+        private final boolean authenticated;
+
+        private ServerInfoResponse(String xml, boolean authenticated) {
+            this.xml = xml;
+            this.authenticated = authenticated;
+        }
+    }
+
+    private static String serverIdentity(String xml) throws IOException {
+        try {
+            String id = getXmlString(xml, "uniqueid", true);
+            if (id.trim().isEmpty()) throw new IOException("Empty host identity");
+            return id;
+        } catch (XmlPullParserException malformed) {
+            throw new IOException("Invalid host identity", malformed);
+        }
+    }
+
+    static void verifyDiscoveredHost(String expected, String xml) throws IOException {
+        if (expected != null && !expected.equalsIgnoreCase(serverIdentity(xml))) {
+            throw new IOException("Discovery and authenticated host identities differ");
+        }
+    }
+
     public String getServerInfo(boolean likelyOnline) throws IOException, XmlPullParserException {
-        return getServerInfo(likelyOnline, true);
+        return fetchServerInfo(likelyOnline, true).xml;
     }
 
     /** An automatic resume must never fall back to unauthenticated host information. */
-    public String getPairedServerInfo() throws IOException, XmlPullParserException {
+    public ServerInfoResponse getPairedServerInfo() throws IOException, XmlPullParserException {
         if (serverCert == null) throw new HostHttpResponseException(401, "Pairing required");
-        return getServerInfo(true, false);
+        return fetchServerInfo(true, false);
     }
 
-    private String getServerInfo(boolean likelyOnline, boolean allowPairingFallback)
+    private ServerInfoResponse fetchServerInfo(boolean likelyOnline, boolean allowPairingFallback)
             throws IOException, XmlPullParserException {
         String resp;
 
         // If we believe the PC is online, give it a little extra time to respond
         OkHttpClient client = likelyOnline ? httpClientLongConnectTimeout : httpClientShortConnectTimeout;
         
-        //
-        // TODO: Shield Hub uses HTTP for this and is able to get an accurate PairStatus with HTTP.
-        // For some reason, we always see PairStatus is 0 over HTTP and only 1 over HTTPS. It looks
-        // like there are extra request headers required to make this stuff work over HTTP.
-        //
-
         // When we have a pinned cert, use HTTPS to fetch serverinfo and fall back on cert mismatch
         if (serverCert != null) {
             try {
@@ -444,6 +474,7 @@ public class NvHTTP {
                 // This will throw an exception if the request came back with a failure status.
                 // We want this because it will throw us into the HTTP case if the client is unpaired.
                 getServerVersion(resp);
+                verifyDiscoveredHost(discoveredHostId, resp);
                 tlsState.setSessionReuseEnabled(
                         getXmlString(resp, "TlsSessionResumption", false));
             }
@@ -452,18 +483,18 @@ public class NvHTTP {
                     // Cert validation error - fall back to HTTP
                     tlsState.invalidate();
                     if (!allowPairingFallback) throw e;
-                    return openHttpConnectionToString(client, baseUrlHttp, "serverinfo");
+                    return new ServerInfoResponse(openHttpConnectionToString(client, baseUrlHttp, "serverinfo"), false);
                 }
 
                 // If it's not a cert validation error, throw it
                 throw e;
             }
 
-            return resp;
+            return new ServerInfoResponse(resp, true);
         }
         else {
             // No pinned cert, so use HTTP
-            return openHttpConnectionToString(client, baseUrlHttp, "serverinfo");
+            return new ServerInfoResponse(openHttpConnectionToString(client, baseUrlHttp, "serverinfo"), false);
         }
     }
 
@@ -475,7 +506,8 @@ public class NvHTTP {
         return new ComputerDetails.AddressTuple(address, port);
     }
 
-    public ComputerDetails getComputerDetails(String serverInfo) throws IOException, XmlPullParserException {
+    public ComputerDetails getComputerDetails(ServerInfoResponse response) throws IOException, XmlPullParserException {
+        String serverInfo = response.xml;
         ComputerDetails details = new ComputerDetails();
 
         details.name = getXmlString(serverInfo, "hostname", false);
@@ -484,7 +516,7 @@ public class NvHTTP {
         }
 
         // UUID is mandatory to determine which machine is responding
-        details.uuid = getXmlString(serverInfo, "uniqueid", true);
+        details.uuid = serverIdentity(serverInfo);
 
         details.httpsPort = getHttpsPort(serverInfo);
 
@@ -497,7 +529,7 @@ public class NvHTTP {
         details.externalPort = getExternalPort(serverInfo);
         details.remoteAddress = makeTuple(getXmlString(serverInfo, "ExternalIP", false), details.externalPort);
 
-        details.pairState = getPairState(serverInfo);
+        details.pairState = getPairState(response);
         details.runningGameId = getCurrentGame(serverInfo);
 
         // The MJOLNIR codename was used by GFE but never by any third-party server
@@ -510,7 +542,7 @@ public class NvHTTP {
     }
 
     public ComputerDetails getComputerDetails(boolean likelyOnline) throws IOException, XmlPullParserException {
-        return getComputerDetails(getServerInfo(likelyOnline));
+        return getComputerDetails(fetchServerInfo(likelyOnline, true));
     }
 
     private OkHttpClient withClientTls(OkHttpClient client) {
@@ -600,11 +632,20 @@ public class NvHTTP {
         return openHttpConnectionToString(client, baseUrl, path, null);
     }
 
+    static String readControlXml(ResponseBody body, String path) throws IOException {
+        int limit = "serverinfo".equals(path) ? MAX_SERVER_INFO_BYTES : MAX_CONTROL_XML_BYTES;
+        // Bound decoded bytes as well as Content-Length, preserving BOM and charset handling.
+        byte[] bytes = readResponseBodyBytes(body, limit);
+        try (ResponseBody copy = ResponseBody.create(bytes, body.contentType())) {
+            return copy.string();
+        }
+    }
+
     private String readControlResponse(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
         final long start = System.nanoTime();
         try (ResponseBody body = openHttpConnection(client, baseUrl, path, query)) {
             try {
-                return body.string();
+                return readControlXml(body, path);
             } catch (EOFException | ProtocolException truncated) {
                 // A short, fixed-length /serverinfo body can make a reachable host appear
                 // offline. Retry this read-only probe once, never a state-changing request.
@@ -622,7 +663,7 @@ public class NvHTTP {
             }
         }
         try (ResponseBody retry = openHttpConnection(client, baseUrl, path, query)) {
-            return retry.string();
+            return readControlXml(retry, path);
         }
     }
 
@@ -670,12 +711,12 @@ public class NvHTTP {
     }
 
     public PairingManager.PairState getPairState() throws IOException, XmlPullParserException {
-        return getPairState(getServerInfo(true));
+        return getPairState(fetchServerInfo(true, true));
     }
 
-    public PairingManager.PairState getPairState(String serverInfo) throws IOException, XmlPullParserException {
-        // appversion is present in all supported GFE versions
-        return NvHTTP.getXmlString(serverInfo, "PairStatus", true).equals("1") ?
+    private static PairState getPairState(ServerInfoResponse response) throws IOException, XmlPullParserException {
+        // HTTP is discovery-only. A self-reported PairStatus must never authorize a launch.
+        return response.authenticated && "1".equals(getXmlString(response.xml, "PairStatus", true)) ?
                 PairState.PAIRED : PairState.NOT_PAIRED;
     }
     
@@ -683,7 +724,11 @@ public class NvHTTP {
         // MaxLumaPixelsH264 wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "MaxLumaPixelsH264", false);
         if (str != null) {
-            return Long.parseLong(str);
+            try {
+                return Long.parseLong(str);
+            } catch (NumberFormatException malformed) {
+                throw new IOException("Invalid server capability", malformed);
+            }
         } else {
             return 0;
         }
@@ -693,7 +738,11 @@ public class NvHTTP {
         // MaxLumaPixelsHEVC wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "MaxLumaPixelsHEVC", false);
         if (str != null) {
-            return Long.parseLong(str);
+            try {
+                return Long.parseLong(str);
+            } catch (NumberFormatException malformed) {
+                throw new IOException("Invalid server capability", malformed);
+            }
         } else {
             return 0;
         }
@@ -711,7 +760,11 @@ public class NvHTTP {
         // ServerCodecModeSupport wasn't present on old GFE versions
         String str = getXmlString(serverInfo, "ServerCodecModeSupport", false);
         if (str != null) {
-            return Long.parseLong(str);
+            try {
+                return Long.parseLong(str);
+            } catch (NumberFormatException malformed) {
+                throw new IOException("Invalid server capability", malformed);
+            }
         } else {
             return 0;
         }
@@ -742,7 +795,11 @@ public class NvHTTP {
         // has the semantics that its name would indicate. To contain the effects of this change as much
         // as possible, we'll force the current game to zero if the server isn't in a streaming session.
         if (getXmlString(serverInfo, "state", true).endsWith("_SERVER_BUSY")) {
-            return Integer.parseInt(getXmlString(serverInfo, "currentgame", true));
+            try {
+                return Integer.parseInt(getXmlString(serverInfo, "currentgame", true));
+            } catch (NumberFormatException malformed) {
+                throw new IOException("Invalid active application ID", malformed);
+            }
         }
         else {
             return 0;
@@ -751,7 +808,10 @@ public class NvHTTP {
 
     public int getHttpsPort(String serverInfo) {
         try {
-            return Integer.parseInt(getXmlString(serverInfo, "HttpsPort", true));
+            int port = Integer.parseInt(getXmlString(serverInfo, "HttpsPort", true));
+            return port > 0 && port <= 65535 ? port : DEFAULT_HTTPS_PORT;
+        } catch (NumberFormatException malformed) {
+            return DEFAULT_HTTPS_PORT;
         } catch (XmlPullParserException e) {
             LimeLog.warning(
                     "Unable to parse the host HTTPS port",
@@ -769,7 +829,10 @@ public class NvHTTP {
         // This is an extension which is not present in GFE. It is present for Sunshine to be able
         // to support dynamic HTTP WAN ports without requiring the user to manually enter the port.
         try {
-            return Integer.parseInt(getXmlString(serverInfo, "ExternalPort", true));
+            int port = Integer.parseInt(getXmlString(serverInfo, "ExternalPort", true));
+            return port > 0 && port <= 65535 ? port : baseUrlHttp.port();
+        } catch (NumberFormatException malformed) {
+            return baseUrlHttp.port();
         } catch (XmlPullParserException e) {
             // Expected on non-Sunshine servers
             return baseUrlHttp.port();
@@ -852,6 +915,10 @@ public class NvHTTP {
                 }
                 break;
             case (XmlPullParser.TEXT):
+                if (currentTag.empty() || appList.isEmpty() || currentTag.size() < 2 ||
+                        !"App".equals(currentTag.get(currentTag.size() - 2))) {
+                    break;
+                }
                 NvApp app = appList.getLast();
                 if (currentTag.peek().equals("AppTitle")) {
                     app.setAppName(xpp.getText());
@@ -892,15 +959,7 @@ public class NvHTTP {
     }
     
     public LinkedList<NvApp> getAppList() throws HostHttpResponseException, IOException, XmlPullParserException {
-        if (verbose) {
-            // Use the raw function so the app list is printed
-            return getAppListByReader(new StringReader(getAppListRaw()));
-        }
-        else {
-            try (final ResponseBody resp = openHttpConnection(httpClientLongConnectTimeout, getHttpsUrl(true), "applist")) {
-                return getAppListByReader(new InputStreamReader(resp.byteStream()));
-            }
-        }
+        return getAppListByReader(new StringReader(getAppListRaw()));
     }
 
     String executePairingCommand(String additionalArguments, boolean enableReadTimeout) throws HostHttpResponseException, IOException {
@@ -1600,7 +1659,7 @@ public class NvHTTP {
             throw new IOException("HTTP response exceeded the size limit");
         }
         ByteArrayOutputStream output = new ByteArrayOutputStream(
-                contentLength > 0 ? (int)contentLength : Math.min(maximumBytes, 4096));
+                contentLength > 0 ? (int)Math.min(contentLength, 64 * 1024) : Math.min(maximumBytes, 4096));
         byte[] buffer = new byte[32 * 1024];
         int total = 0;
         try (InputStream input = responseBody.byteStream()) {
@@ -1632,7 +1691,7 @@ public class NvHTTP {
         }
 
         ByteArrayOutputStream output = new ByteArrayOutputStream(
-                contentLength > 0 ? (int)contentLength : Math.min(maximumBytes, 4096));
+                contentLength > 0 ? (int)Math.min(contentLength, 64 * 1024) : Math.min(maximumBytes, 4096));
         byte[] buffer = new byte[4096];
         int total = 0;
         try (InputStream input = responseBody.byteStream()) {

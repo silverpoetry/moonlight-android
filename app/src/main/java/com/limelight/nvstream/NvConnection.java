@@ -498,7 +498,9 @@ public class NvConnection implements StreamSessionConnection,
             }
             preparingHttp = h;
         }
-        String serverInfo = resumeOnlyHostId == null ? h.getServerInfo(true) : h.getPairedServerInfo();
+        // Both initial launches and resume require the actual authenticated host.
+        NvHTTP.ServerInfoResponse response = h.getPairedServerInfo();
+        String serverInfo = response.xml;
 
         context.serverAppVersion = h.getServerVersion(serverInfo);
         if (context.serverAppVersion == null) {
@@ -506,7 +508,7 @@ public class NvConnection implements StreamSessionConnection,
             return null;
         }
 
-        ComputerDetails details = h.getComputerDetails(serverInfo);
+        ComputerDetails details = h.getComputerDetails(response);
         // The app or host can change after the address probe. Recheck on
         // the authenticated connection before any session-changing request.
         if (resumeOnlyHostId != null && !canResume(resumeOnlyHostId, details,

@@ -1,6 +1,7 @@
 package com.limelight.nvstream.http;
 
 import android.content.Context;
+import com.limelight.binding.PlatformBinding;
 import com.limelight.nvstream.ConnectionContext;
 import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.jni.MoonBridge;
@@ -11,6 +12,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import static org.junit.Assert.*;
 
@@ -18,6 +25,81 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public final class HostControlRecoveryTest {
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+
+    @Test public void discoveryRemainsAvailableButCannotAssertPairing() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5000);
+            NvHTTP http = new NvHTTP("127.0.0.1", server.getLocalPort(), 0, "test", null,
+                    PlatformBinding.getCryptoProvider(context));
+            try {
+                http.getPairedServerInfo();
+                fail("A paired request requires a pinned certificate");
+            } catch (HostHttpResponseException expected) {
+                assertEquals(401, expected.getErrorCode());
+            }
+            FutureTask<Void> discovery = new FutureTask<>(() -> {
+                try (Socket client = server.accept()) {
+                    client.setSoTimeout(3000);
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(
+                            client.getInputStream(), StandardCharsets.US_ASCII));
+                    assertTrue(reader.readLine().startsWith("GET /serverinfo"));
+                    while (!reader.readLine().isEmpty()) { }
+                    String xml = "<root status_code=\"200\"><uniqueid>local-a</uniqueid>"
+                            + "<PairStatus>1</PairStatus><state>SUNSHINE_SERVER_FREE</state>"
+                            + "<HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort></root>";
+                    String response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                            + xml.length() + "\r\n\r\n" + xml;
+                    client.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
+                }
+                return null;
+            });
+            new Thread(discovery, "test-discovery").start();
+            ComputerDetails host = http.getComputerDetails(true);
+            discovery.get(5, TimeUnit.SECONDS);
+            assertEquals("local-a", host.uuid);
+            assertEquals(ComputerDetails.State.ONLINE, host.state);
+            assertEquals(PairingManager.PairState.NOT_PAIRED, host.pairState);
+        }
+    }
+
+    @Test public void metadataBudgetAlsoCoversUnknownLengthAndRetryBodies() throws Exception {
+        byte[] bytes = new byte[NvHTTP.MAX_SERVER_INFO_BYTES + 1];
+        for (long length : new long[]{-1L, bytes.length}) {
+            try (okhttp3.ResponseBody body = okhttp3.ResponseBody.create(
+                    new okio.Buffer().write(bytes), null, length)) {
+                NvHTTP.readControlXml(body, "serverinfo");
+                fail("Oversized metadata accepted");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("size limit"));
+            }
+        }
+        try (okhttp3.ResponseBody body = okhttp3.ResponseBody.create(bytes, null)) {
+            assertEquals(bytes.length, NvHTTP.readControlXml(body, "applist").length());
+        }
+    }
+
+    @Test public void discoveryAndTlsMustIdentifyTheSameHost() throws Exception {
+        String xml = "<root status_code=\"200\"><uniqueid>Test-A</uniqueid></root>";
+        NvHTTP.verifyDiscoveredHost("test-a", xml);
+        try {
+            NvHTTP.verifyDiscoveredHost("test-b", xml);
+            fail("Mismatched identity accepted");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("identities differ"));
+        }
+    }
+
+    @Test public void malformedStatusAndStrayTextDoNotCrashThePoller() throws Exception {
+        try {
+            NvHTTP.getXmlString("<root status_code=\"x\"><state>busy</state></root>", "state", true);
+            fail("Invalid status accepted");
+        } catch (HostHttpResponseException expected) {
+            assertEquals(-1, expected.getErrorCode());
+        }
+        String apps = "<root status_code=\"200\">noise<App><AppTitle>Desktop</AppTitle>" +
+                "<ID>42</ID></App><ID>99</ID></root>";
+        assertEquals(42, NvHTTP.getAppListByReader(new java.io.StringReader(apps)).getFirst().getAppId());
+    }
 
     @Test public void incompleteServerInfoRetriesOnceWithSamePinnedHost() throws Exception {
         try (ClipboardTlsFixture server = new ClipboardTlsFixture(context)) {

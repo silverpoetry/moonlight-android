@@ -163,8 +163,11 @@ class StreamPreparationRecoveryTest {
             server.soTimeout = 5000
             val endpoint = HostEndpoint(HostEndpoint.Kind.MANUAL, "127.0.0.1", server.localPort)
             val id = HostId.of("recovery-loopback")
+            // Reproduce a paired host with an unknown HTTPS port. The silent endpoint
+            // never returns discovery data, so no TLS handshake is reached.
+            val cert = PlatformBinding.getCryptoProvider(activity).clientCertificate
             val snapshot = HostRuntimeSnapshot(
-                PersistedHost(HostRecord(HostIdentity(id, "Recovery", null), listOf(endpoint), null), null),
+                PersistedHost(HostRecord(HostIdentity(id, "Recovery", null), listOf(endpoint), null), cert),
                 HostConnectionState(id, HostConnectionState.Reachability.ONLINE,
                     HostConnectionState.PairingStatus.PAIRED, endpoint, 0, 7), null, false,
             )
