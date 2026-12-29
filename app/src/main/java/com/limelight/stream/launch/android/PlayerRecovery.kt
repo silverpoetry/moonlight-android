@@ -96,7 +96,7 @@ class PlayerRecovery(
     private var probedRoute = false
     private var lastBoundNetwork: Network? = null
     private var replacedRoute = false
-    private val sample = Runnable { sampleVideo() }
+    private val sample = Runnable { sampleTransport() }
     private val deadline = Runnable {
         if (recovering) {
             if (awaitingPicture) host.abandonRecovery() else pause(R.string.recovery_exhausted)
@@ -116,7 +116,9 @@ class PlayerRecovery(
     }
 
     private fun trace(event: String) {
-        if (BuildConfig.DEBUG) LimeLog.info("Roaming " + event + " t=" + now())
+        val time = now()
+        RecoveryTimeline.record(time, event)
+        if (BuildConfig.DEBUG) LimeLog.info("Roaming " + event + " t=" + time)
     }
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -188,6 +190,7 @@ class PlayerRecovery(
 
     fun destroy() {
         if (closed) return
+        trace("closed")
         closed = true
         foreground = false
         invalidate()
@@ -223,7 +226,8 @@ class PlayerRecovery(
         newFrames = 0
         attachedAtNanos = System.nanoTime()
         awaitingPicture = recovering
-        health = StreamHealthMonitor(now(), MoonBridge.getVideoPacketProgress(), media.lastFrameNumber, lastOutput)
+        health = StreamHealthMonitor(now(), MoonBridge.getVideoPacketProgress(), media.lastFrameNumber,
+            lastOutput, MoonBridge.getControlAckProgress())
         health?.route(now(), original != current)
         handler.removeCallbacks(sample)
         if (foreground) handler.post(sample)
@@ -257,7 +261,7 @@ class PlayerRecovery(
         host.freezeInput(value)
     }
 
-    private fun sampleVideo() {
+    private fun sampleTransport() {
         if (!foreground || closed) return
         val session = active
         val monitor = health
@@ -279,7 +283,7 @@ class PlayerRecovery(
             val gone = silent && original?.let { current != it && networks.getNetworkCapabilities(it) == null } == true
             val freshCandidate = hasFreshCandidate(time)
             val action = monitor.sample(time, MoonBridge.getVideoPacketProgress(), media.lastFrameNumber,
-                output, current != null, gone, freshCandidate, rtt)
+                output, MoonBridge.getControlAckProgress(), current != null, gone, freshCandidate, rtt)
             if (!recovering && current != null && !freshCandidate &&
                 action != StreamHealthMonitor.Action.REPLACE && monitor.needsRouteProbe(time)) {
                 drive()
@@ -295,7 +299,7 @@ class PlayerRecovery(
                 restored()
             }
             if (!recovering) {
-                if (monitor.waitingForVideo()) freeze(true)
+                if (monitor.blocksInput()) freeze(true)
                 else if (frozen && output > attachedAtNanos && System.nanoTime() - output < 300_000_000L) {
                     trace("original-stream-continued")
                     freeze(false)
@@ -310,6 +314,8 @@ class PlayerRecovery(
                 }
                 StreamHealthMonitor.Action.REPLACE -> {
                     if (target != null) {
+                        trace("switch videoGapMs=" + monitor.videoSilence(time) +
+                            " ackGapMs=" + monitor.ackGap(time) + " verified=" + freshCandidate)
                         // Whether the old sockets can acknowledge a disconnect is
                         // independent of whether the replacement is still fresh.
                         if (monitor.lostRoute(time, current != null)) {
@@ -403,6 +409,7 @@ class PlayerRecovery(
                 work = null
                 if (networks.activeNetwork != network) return@launch routeChanged(networks.activeNetwork)
                 if (snapshot == null) {
+                    trace("probe-missed")
                     if (!recovering) return@launch
                     if (binder.getHost(hostId) == null) return@launch pause(R.string.recovery_changed)
                     policy.beginAttempt()
@@ -410,6 +417,7 @@ class PlayerRecovery(
                 }
                 val request = target.request(snapshot, binder.uniqueId)
                 if (request == null) {
+                    trace("target-changed")
                     if (recovering) pause(R.string.recovery_changed)
                     return@launch
                 }

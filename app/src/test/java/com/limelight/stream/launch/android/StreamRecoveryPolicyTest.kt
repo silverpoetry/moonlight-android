@@ -5,11 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StreamRecoveryPolicyTest {
-    private fun monitor() = StreamHealthMonitor(0, 0, 0, 0)
+    private fun monitor(ack: Int = 0) = StreamHealthMonitor(0, 0, 0, 0, ack)
     private fun StreamHealthMonitor.tick(t: Long, packets: Int = 0, frames: Int = 0,
                                          route: Boolean = true, gone: Boolean = false,
-                                         ready: Boolean = false, rtt: Int = 20) =
-        sample(t, packets, frames, frames.toLong(), route, gone, ready, rtt)
+                                         ready: Boolean = false, rtt: Int = 20, ack: Int = 0) =
+        sample(t, packets, frames, frames.toLong(), ack, route, gone, ready, rtt)
 
     @Test fun briefGapsKeepOriginalTransportEvenIfTheDefaultTemporarilyDisappears() {
         for (gap in listOf(300L, 1_000L, 3_000L)) {
@@ -18,7 +18,7 @@ class StreamRecoveryPolicyTest {
             assertEquals(StreamHealthMonitor.Action.KEEP, monitor.tick(gap, route = false))
             monitor.route(gap, false)
             assertEquals(StreamHealthMonitor.Action.KEEP, monitor.tick(gap + 1, 1, 1))
-            assertFalse(monitor.waitingForVideo())
+            assertFalse(monitor.blocksInput())
         }
         assertEquals(StreamHealthMonitor.Action.KEEP, monitor().tick(8_999))
         assertEquals(StreamHealthMonitor.Action.REPLACE, monitor().tick(9_000))
@@ -49,6 +49,55 @@ class StreamRecoveryPolicyTest {
         assertFalse(m.needsRouteProbe(8_400))
         assertEquals(StreamHealthMonitor.Action.REPLACE, m.tick(8_500, 80, 80, ready = true))
         assertTrue(m.lostRoute(8_500, true))
+    }
+
+    @Test fun flowingVideoCannotHideLostControlUplinkOnWifiReturn() {
+        val m = monitor(1)
+        m.route(100, true)
+        m.routeProbeStarted(150)
+        for (i in 1..40) {
+            assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(i * 100L, i, i, ack = i))
+        }
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(4_300, 41, 41, ack = 40))
+        assertTrue(m.needsRouteProbe(4_300))
+        assertFalse(m.blocksInput())
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(4_600, 42, 42, ack = 40))
+        assertTrue(m.blocksInput())
+        assertEquals(StreamHealthMonitor.Action.REPLACE, m.tick(4_650, 43, 43, ready = true, ack = 40))
+        assertTrue(m.lostRoute(4_650, true))
+    }
+
+    @Test fun freshAckWinsAtTheDeadlineAndWrapIsProgress() {
+        val m = monitor(Int.MAX_VALUE)
+        m.route(0, true)
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(600, 1, 1, ack = Int.MAX_VALUE))
+        assertTrue(m.blocksInput())
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(650, 2, 2, ready = true, ack = Int.MIN_VALUE))
+        assertFalse(m.blocksInput())
+        assertFalse(m.needsRouteProbe(650))
+        assertFalse(m.lostRoute(650, true))
+    }
+
+    @Test fun noControlHandoffOnSameRouteMissingRouteOrUnknownProgress() {
+        val m = monitor(5)
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(6_000, 1, 1, ready = true, ack = 5))
+        assertFalse(m.blocksInput())
+        m.route(6_000, true)
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(7_000, 2, 2, route = false, ack = 5))
+        assertFalse(m.blocksInput())
+        m.route(7_000, true)
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(7_100, 3, 3, ready = true, ack = 5))
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(7_800, 4, 4, ready = true, ack = 0))
+        assertFalse(m.blocksInput())
+    }
+
+    @Test fun highLatencyAndMissingCandidateHaveBoundedGrace() {
+        val m = monitor(1)
+        m.route(0, true)
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(900, 1, 1, ready = true, rtt = 300, ack = 1))
+        assertFalse(m.blocksInput())
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(2_999, 2, 2, ack = 1))
+        assertEquals(StreamHealthMonitor.Action.REPLACE, m.tick(3_000, 3, 3, ack = 1))
     }
 
     @Test fun probesAreBoundedAndEarlierResultsCannotKillResumedTraffic() {
@@ -94,29 +143,29 @@ class StreamRecoveryPolicyTest {
         val monitor = monitor()
         monitor.route(0, true)
         fun input(t: Long, index: Int, output: Long) =
-            monitor.sample(t, index, index, output, true, true, true, 30)
+            monitor.sample(t, index, index, output, 0, true, true, true, 30)
         assertEquals(StreamHealthMonitor.Action.REPAIR_DECODER, input(2_500, 5, 0))
         assertEquals(StreamHealthMonitor.Action.KEEP, input(3_000, 6, 0))
         assertEquals(StreamHealthMonitor.Action.KEEP, input(3_100, 7, 1))
-        assertFalse(monitor.waitingForVideo())
+        assertFalse(monitor.blocksInput())
     }
 
     @Test fun failedCodecRestartCannotKeepInputFrozenIndefinitely() {
         val monitor = monitor()
         fun decoded(t: Long, index: Int, output: Long = 0L) =
-            monitor.sample(t, index, index, output, true, false, false, 20)
+            monitor.sample(t, index, index, output, 0, true, false, false, 20)
         assertEquals(StreamHealthMonitor.Action.REPAIR_DECODER, decoded(2_500, 1))
         assertEquals(StreamHealthMonitor.Action.KEEP, decoded(8_999, 2))
-        assertTrue(monitor.waitingForVideo())
+        assertTrue(monitor.blocksInput())
         assertEquals(StreamHealthMonitor.Action.REPLACE, decoded(9_000, 3))
     }
 
     @Test fun outputAtDeadlineAllowsRecoveredDecoderToKeepOriginalStream() {
         val monitor = monitor()
         assertEquals(StreamHealthMonitor.Action.REPAIR_DECODER,
-            monitor.sample(2_500, 1, 1, 0, true, false, false, 20))
+            monitor.sample(2_500, 1, 1, 0, 0, true, false, false, 20))
         assertEquals(StreamHealthMonitor.Action.KEEP, monitor.tick(9_000, 2, 2))
-        assertFalse(monitor.waitingForVideo())
+        assertFalse(monitor.blocksInput())
     }
 
     @Test fun packetRecoveryRequestsOneKeyframeAndIncompleteVideoHasDeadline() {

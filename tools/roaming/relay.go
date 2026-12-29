@@ -29,6 +29,10 @@ var pausedUntil atomic.Int64
 // transport can use the same test host without reviving stale connections.
 var generation atomic.Uint64
 
+// Drop only the old client's outbound control packets. Video, audio and
+// inbound control keep flowing until the server times out that peer.
+var uplinkGeneration atomic.Uint64
+
 func main() {
 	if len(os.Args) != 2 || (os.Args[1] != "host" && os.Args[1] != "device") {
 		fmt.Fprintln(os.Stderr, "usage: relay host|device")
@@ -72,6 +76,9 @@ func processCommands(listener net.Listener) {
 		if _, err := fmt.Fscan(io.LimitReader(conn, 16), &command); err == nil {
 			if command == "retire" {
 				generation.Add(1)
+				fmt.Fprintln(conn, "OK")
+			} else if command == "lose-uplink" {
+				uplinkGeneration.Add(1)
 				fmt.Fprintln(conn, "OK")
 			} else if ms, err := strconv.ParseInt(command, 10, 64); err == nil && ms >= 0 && ms <= 30000 {
 				pausedUntil.Store(time.Since(started).Milliseconds() + ms)
@@ -143,9 +150,10 @@ func serve(conn net.Conn) {
 	}
 	defer udp.Close()
 	epoch := generation.Load()
+	uplinkEpoch := uplinkGeneration.Load()
 	go forward(conn, udp, epoch)
 	receive(conn, func(data []byte) error {
-		if generation.Load() != epoch {
+		if generation.Load() != epoch || (port == firstPort+1 && uplinkGeneration.Load() != uplinkEpoch) {
 			return nil
 		}
 		_, err := udp.Write(data)

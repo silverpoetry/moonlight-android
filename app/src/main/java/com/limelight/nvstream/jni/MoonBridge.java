@@ -460,6 +460,7 @@ public class MoonBridge {
     public static native void stopConnectionForLostRoute();
 
     public static native int getVideoPacketProgress();
+    public static native int getControlAckProgress();
 
     public static native void requestRecoveryFrame();
 

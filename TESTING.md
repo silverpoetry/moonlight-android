@@ -104,6 +104,12 @@ Release 覆盖安装还需要记录：设备序列号、旧版本包名、安装
   该指令只丢弃此前已建立的测试 UDP 通道，后续通道仍可用。断包后必须在 4 秒内观察到
   新会话、新呈现帧和已解冻输入，且原 Activity 和 Surface 保持不变。此用例验证恢复流程，
   不衡量运营商吞吐。测试会操作模拟器无线电，不得在实体设备运行。
+- 同一环境运行 `wifiReturnsWhileOnlyTheControlUplinkFails`。转发器收到 `lose-uplink`
+  后只丢弃旧连接发往控制端口的数据。先检查原解码器仍持续呈现，再检查新会话、原显示表面、
+  可用的输入和 F24 回显。只看到新画面不足以判定控制恢复。
+- 真机复测后可使用 `adb shell dumpsys activity com.silverpoetry.moonlight/com.limelight.PcView stream-recovery`
+  查看本进程最近 96 个恢复事件。串流时可指定 `com.limelight.LandscapeGameActivity`。
+  时间为开机后的毫秒数。记录不落盘，进程退出后清空，不包含主机地址、输入内容或证书。
 - 真机仅显式运行 `briefGapsKeepTheSamePlayerAndSession`，使用 `loopbackFixture=true`。
   夹具把独立测试主机的 HTTP、HTTPS、RTSP 和三路媒体端口映射到回环地址。TCP 29976 接收
   毫秒数并返回 OK，按约定时长双向丢弃测试流的 UDP 数据。分别测 300、1000、3000 毫秒，

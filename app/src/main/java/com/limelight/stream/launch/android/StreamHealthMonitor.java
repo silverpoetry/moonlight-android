@@ -2,7 +2,7 @@ package com.limelight.stream.launch.android;
 
 import com.limelight.nvstream.jni.MoonBridge;
 
-/** Pure per-transport sampler. A default network event alone is never evidence of a dead stream. */
+/** Tracks video and reliable control acknowledgements independently for one transport. */
 public final class StreamHealthMonitor {
     enum Action { KEEP, REQUEST_IDR, REPAIR_DECODER, REPLACE }
     private static final long NO_PROGRESS_MS = 9_000;
@@ -10,19 +10,22 @@ public final class StreamHealthMonitor {
     private static final long PROBE_RETRY_MS = 1_000;
 
     private long packetAt, frameAt, outputAt, healthySince, routeAt, lastRefresh;
-    private long nextRouteProbe;
+    private long nextRouteProbe, ackAt;
+    private int lastAck;
     private int packets, frame;
     private long output;
     private boolean routeChanged;
     private boolean stable;
     private boolean waitingForVideo;
+    private boolean waitingForControl;
     private boolean decoderRepairRequested;
 
-    StreamHealthMonitor(long now, int packets, int frame, long output) {
+    StreamHealthMonitor(long now, int packets, int frame, long output, int controlAck) {
         this.packets = packets;
         this.frame = frame;
         this.output = output;
-        packetAt = frameAt = outputAt = healthySince = now;
+        lastAck = controlAck;
+        packetAt = frameAt = outputAt = healthySince = ackAt = now;
         lastRefresh = now - 2_000;
     }
 
@@ -33,11 +36,18 @@ public final class StreamHealthMonitor {
     }
 
     boolean stable() { return stable; }
-    boolean waitingForVideo() { return waitingForVideo; }
-    long silence(long now) { return now - packetAt; }
+    boolean blocksInput() { return waitingForVideo || waitingForControl; }
+    long ackGap(long now) {
+        // Zero denotes an unsupported transport or no acknowledgement yet.
+        // Never compare ENet clock values with the Android clock.
+        return routeChanged && lastAck != 0 ? now - ackAt : 0;
+    }
+
+    long videoSilence(long now) { return now - packetAt; }
+    long silence(long now) { return Math.max(videoSilence(now), ackGap(now)); }
 
     // Wi-Fi can become the default seconds before the cellular sockets stop.
-    // Re-probe on actual packet loss, even if the earlier read-only probe has
+    // Re-probe on missing packets or ACKs, even if the earlier read-only probe has
     // expired or failed. A healthy overlapping path needs no periodic traffic.
     boolean needsRouteProbe(long now) {
         return routeChanged && silence(now) >= PROBE_AFTER_SILENCE_MS && now >= nextRouteProbe;
@@ -48,11 +58,15 @@ public final class StreamHealthMonitor {
     }
 
     boolean lostRoute(long now, boolean hasRoute) {
-        return (!hasRoute || routeChanged) && silence(now) >= 350;
+        return (!hasRoute || routeChanged) && (now - packetAt >= 350 || waitingForControl);
     }
 
-    Action sample(long now, int packets, int frame, long output, boolean hasRoute,
+    Action sample(long now, int packets, int frame, long output, int controlAck, boolean hasRoute,
                   boolean originalGone, boolean candidateReady, int rttMs) {
+        if (lastAck != controlAck) {
+            lastAck = controlAck;
+            ackAt = now;
+        }
         if (this.packets != packets || this.frame != frame) packetAt = now;
         if (this.frame != frame) frameAt = now;
         if (this.output != output) {
@@ -68,6 +82,15 @@ public final class StreamHealthMonitor {
         long quiet = now - outputAt;
         long grace = Math.max(350, Math.min(750, 300L + 2L * Math.max(0, rttMs)));
         waitingForVideo = quiet >= 350 && (now - frameAt >= 350 || quiet >= 1_500);
+
+        // Video can continue for the host's entire ping timeout after the
+        // cellular uplink dies. Allow at least five reliable ping intervals
+        // and a full observation window on the new route before acting.
+        long ackGrace = Math.max(550, Math.min(1_500, 300L + 3L * Math.max(0, rttMs)));
+        waitingForControl = hasRoute && ackGap(now) >= ackGrace && now - routeAt >= ackGrace;
+        if (waitingForControl && (originalGone || candidateReady || ackGap(now) >= 3_000)) {
+            return Action.REPLACE;
+        }
 
         // A brief outage often leaves all three transports usable. With no
         // alternative route keep them until the ordinary stall watchdog fires.

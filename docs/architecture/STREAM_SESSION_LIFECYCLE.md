@@ -41,8 +41,9 @@ delivering new callbacks through the session controller.
 ## Recovery after a network interruption
 
 The foreground player owns one `PlayerRecovery` for the life of its window.
-The Android default-network callback is a hint. Video packets, whole decoder
-inputs, output buffers and presentation callbacks measure different progress.
+The Android default-network callback is a hint. Reliable control ACKs, video
+packets, whole decoder inputs, output buffers and presentation callbacks
+measure different progress.
 A default change starts a cancellable, read-only probe on the candidate
 network. DNS and sockets belong to that network for the control requests.
 No process-wide bind or cellular request is needed. The player keeps the old
@@ -54,18 +55,26 @@ remains usable after Wi-Fi becomes the default.
 | Brief silence, same route or no alternative | Keep the current transport. Cancel active contacts, release held input and suppress new input while stalled. The no-progress deadline is 9 seconds. |
 | Packets resume, whole frames still missing | Request an IDR after 500 ms without a frame, at most once per 1.5 seconds. |
 | Whole frames arrive, decoder output is stuck | Request a local decoder restart and keyframe once per stall after 2.5 seconds. Replace the transport if output still has not advanced after 9 seconds. |
-| New route, old traffic stopped | Allow 350–750 ms depending on RTT. Require old network loss or a recent verified candidate for early replacement. Otherwise allow 3 seconds. |
+| New route, old video stopped | Allow 350–750 ms depending on RTT. Require old network loss or a recent verified candidate for early replacement. Otherwise allow 3 seconds. |
+| New route, video flowing but the host stops acknowledging control packets | Allow 550–1500 ms depending on RTT. Use the same candidate and route checks as for video loss. Do not send queued input to a dead control path. |
 | Transport terminates | Apply the same foreground and error gates. Defer while paused. Explicit exit cancels outstanding work. |
 
 Wi-Fi may become the default while cellular keeps delivering video. No
-periodic host polling is necessary while packets advance. When the old
-stream falls silent for 225 ms on a different default route, refresh a
+periodic host polling is necessary while both directions advance. When the old
+video or ACK stream falls silent for 225 ms on a different default route, refresh a
 missing or expired candidate even after the initial observation window.
 Allow one read-only probe at a time, at most once per second while stalled.
 The resume target must still be fresh (two seconds) and match the original
 identity. Once a silent superseded transport is retired, use the short
 disconnect budget even if the mobile network is still registered. A codec
 stall on a live transport does not qualify.
+
+ENet already acknowledges the reliable 100 ms control ping. The native
+receiver publishes an opaque observation of its last ACK under the peer
+lock. Android reads an atomic copy and tracks changes using elapsed time.
+Transports without periodic pings report zero. A missing ACK alone never
+replaces a transport on an unchanged default network. No new packets or
+Sunshine extensions are required.
 
 If replacement is necessary, the player retires the old transport exactly
 once. The optional Android lost-route stop uses the normal teardown with an

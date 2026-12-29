@@ -446,6 +446,11 @@ Java_com_limelight_nvstream_jni_MoonBridge_getVideoPacketProgress(JNIEnv *env, j
     return (jint)LiGetVideoPacketProgress();
 }
 
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getControlAckProgress(JNIEnv *env, jclass clazz) {
+    return (jint)LiGetControlAckProgress();
+}
+
 JNIEXPORT void JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_requestRecoveryFrame(JNIEnv *env, jclass clazz) {
     LiRequestIdrFrame();

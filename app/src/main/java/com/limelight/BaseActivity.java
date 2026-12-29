@@ -8,13 +8,26 @@ import androidx.fragment.app.FragmentActivity;
 import android.view.WindowManager;
 
 import com.limelight.settings.android.AndroidAppLocale;
+import com.limelight.stream.launch.android.RecoveryTimeline;
 import com.limelight.ui.compose.components.PageOverlays;
+
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
 
 public class BaseActivity extends FragmentActivity {
     private final PageOverlays pageOverlays = new PageOverlays();
 
     public PageOverlays getPageOverlays() {
         return pageOverlays;
+    }
+
+    @Override
+    public void dump(String prefix, FileDescriptor fd, PrintWriter writer, String[] args) {
+        if (args != null && args.length == 1 && "stream-recovery".equals(args[0])) {
+            RecoveryTimeline.dump(writer);
+            return;
+        }
+        super.dump(prefix, fd, writer, args);
     }
 
     @Override

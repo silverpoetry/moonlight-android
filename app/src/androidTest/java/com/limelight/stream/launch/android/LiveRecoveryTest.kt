@@ -60,7 +60,12 @@ class LiveRecoveryTest {
 
     @Test fun wifiReturnsBeforeMobileStopsDeliveringVideo() = runSession(true, delayedLoss = true)
 
-    private fun runSession(useMobile: Boolean, gaps: Boolean = false, delayedLoss: Boolean = false) {
+    @Test fun wifiReturnsWhileOnlyTheControlUplinkFails() =
+        runSession(true, delayedLoss = true, controlOnly = true)
+
+    private fun runSession(
+        useMobile: Boolean, gaps: Boolean = false, delayedLoss: Boolean = false, controlOnly: Boolean = false,
+    ) {
         val pem = InstrumentationRegistry.getArguments().getString("recoveryHostCert")
         org.junit.Assume.assumeNotNull(pem)
         val args = InstrumentationRegistry.getArguments()
@@ -184,8 +189,17 @@ class LiveRecoveryTest {
                     assertNotNull(manager.getNetworkCapabilities(old))
                     awaitPicture("overlap", SystemClock.elapsedRealtime(), true)
                     val lost = SystemClock.elapsedRealtime()
-                    relay("retire")
-                    val elapsed = awaitPicture("return-wifi", lost, false)
+                    relay(if (controlOnly) "lose-uplink" else "retire")
+                    if (controlOnly) {
+                        // Verify this really is an asymmetric failure: the old decoder
+                        // must still render fresh video during the control outage.
+                        val oldFrame = first.lastPresentedFrameNanos()
+                        await("video while control is lost", 1_000) {
+                            first.intent.getStringExtra(tokenKey) == token &&
+                                first.lastPresentedFrameNanos() > oldFrame
+                        }
+                    }
+                    val elapsed = awaitPicture(if (controlOnly) "control-wifi" else "return-wifi", lost, false)
                     assertTrue("Wi-Fi takeover took $elapsed ms", elapsed < 4_000)
                     assertTrue(wifi())
                     assertNotNull(manager.getNetworkCapabilities(old))
