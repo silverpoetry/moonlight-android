@@ -144,7 +144,25 @@ public class MoonBridge {
 
     private static AudioRenderer audioRenderer;
     private static VideoDecoderRenderer videoRenderer;
-    private static NvConnectionListener connectionListener;
+    // Published as a pair so a delayed termination cannot observe an old token
+    // and a new listener. Never hold the bridge setup monitor across a callback.
+    private static volatile Registration registration;
+    private static long nextAttempt;
+
+    private static final class Registration {
+        final long attempt;
+        final NvConnectionListener listener;
+
+        Registration(long attempt, NvConnectionListener listener) {
+            this.attempt = attempt;
+            this.listener = listener;
+        }
+    }
+
+    private static NvConnectionListener currentListener() {
+        Registration owner = registration;
+        return owner == null ? null : owner.listener;
+    }
     private static ClipboardListener clipboardListener;
 
     static {
@@ -293,66 +311,77 @@ public class MoonBridge {
     }
 
     public static void bridgeClStageStarting(int stage) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.stageStarting(getStageName(stage));
         }
     }
 
     public static void bridgeClStageComplete(int stage) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.stageComplete(getStageName(stage));
         }
     }
 
     public static void bridgeClStageFailed(int stage, int errorCode) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.stageFailed(getStageName(stage), getPortFlagsFromStage(stage), errorCode);
         }
     }
 
     public static void bridgeClConnectionStarted() {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.connectionStarted();
         }
     }
 
-    public static void bridgeClConnectionTerminated(int errorCode) {
-        if (connectionListener != null) {
-            connectionListener.connectionTerminated(errorCode);
+    public static void bridgeClConnectionTerminated(long attempt, int errorCode) {
+        Registration owner = registration;
+        if (owner != null && owner.attempt == attempt && owner.listener != null) {
+            owner.listener.connectionTerminated(errorCode);
         }
     }
 
     public static void bridgeClRumble(short controllerNumber, short lowFreqMotor, short highFreqMotor) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.rumble(controllerNumber, lowFreqMotor, highFreqMotor);
         }
     }
 
     public static void bridgeClConnectionStatusUpdate(int connectionStatus) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.connectionStatusUpdate(connectionStatus);
         }
     }
 
     public static void bridgeClSetHdrMode(boolean enabled, byte[] hdrMetadata) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.setHdrMode(enabled, hdrMetadata);
         }
     }
 
     public static void bridgeClRumbleTriggers(short controllerNumber, short leftTrigger, short rightTrigger) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.rumbleTriggers(controllerNumber, leftTrigger, rightTrigger);
         }
     }
 
     public static void bridgeClSetMotionEventState(short controllerNumber, byte eventType, short sampleRateHz) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.setMotionEventState(controllerNumber, eventType, sampleRateHz);
         }
     }
 
     public static void bridgeClSetControllerLED(short controllerNumber, byte r, byte g, byte b) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.setControllerLED(controllerNumber, r, g, b);
         }
@@ -364,6 +393,7 @@ public class MoonBridge {
                                             int hotspotX, int hotspotY,
                                             int shapeId, int scaleX, int scaleY,
                                             byte[] imageData) {
+        NvConnectionListener connectionListener = currentListener();
         if (connectionListener != null) {
             connectionListener.nativeCursor(visible, shapeChanged, format, x, y,
                     width, height, hotspotX, hotspotY, shapeId, scaleX, scaleY, imageData);
@@ -392,16 +422,18 @@ public class MoonBridge {
         }
     }
 
-    public static void setupBridge(VideoDecoderRenderer videoRenderer, AudioRenderer audioRenderer, NvConnectionListener connectionListener) {
+    public static synchronized long setupBridge(VideoDecoderRenderer videoRenderer, AudioRenderer audioRenderer, NvConnectionListener connectionListener) {
         MoonBridge.videoRenderer = videoRenderer;
         MoonBridge.audioRenderer = audioRenderer;
-        MoonBridge.connectionListener = connectionListener;
+        long attempt = ++nextAttempt;
+        registration = new Registration(attempt, connectionListener);
+        return attempt;
     }
 
-    public static void cleanupBridge() {
+    public static synchronized void cleanupBridge() {
+        registration = null;
         MoonBridge.videoRenderer = null;
         MoonBridge.audioRenderer = null;
-        MoonBridge.connectionListener = null;
         MoonBridge.clipboardListener = null;
     }
 
@@ -421,7 +453,7 @@ public class MoonBridge {
                                               boolean enableNativeCursor,
                                               boolean enableClipboardSync,
                                               int clipboardCapabilities,
-                                              boolean disableAdaptiveInputThrottling);
+                                              boolean disableAdaptiveInputThrottling, long attempt);
 
     public static native void stopConnection();
 

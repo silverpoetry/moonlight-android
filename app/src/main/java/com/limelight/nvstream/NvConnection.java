@@ -769,7 +769,7 @@ public class NvConnection implements StreamSessionConnection,
 
                 boolean bridgeStarted = false;
                 try {
-                    MoonBridge.setupBridge(videoDecoderRenderer,
+                    long attempt = MoonBridge.setupBridge(videoDecoderRenderer,
                             audioRenderer, connectionListener);
                     boolean clipboardProtocolEnabled = context.streamConfig
                             .getClipboardProtocolEnabled();
@@ -819,7 +819,7 @@ public class NvConnection implements StreamSessionConnection,
                             clipboardProtocolEnabled,
                             clipboardCapabilities,
                             context.streamConfig
-                                    .getAdaptiveInputThrottlingDisabled());
+                                    .getAdaptiveInputThrottlingDisabled(), attempt);
                     bridgeStarted = result == 0;
                     if (!bridgeStarted && !isStopRequested()) {
                         // Early native validation failures may have no stage callback.
