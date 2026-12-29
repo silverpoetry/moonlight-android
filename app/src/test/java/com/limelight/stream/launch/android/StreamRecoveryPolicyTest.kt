@@ -34,6 +34,49 @@ class StreamRecoveryPolicyTest {
         assertTrue(monitor.stable())
     }
 
+    @Test fun delayedLossOnStillRegisteredMobileRechecksWifiBeforeRetiring() {
+        val m = monitor()
+        m.route(100, true)
+        m.routeProbeStarted(150)
+        for (i in 1..80) {
+            val now = 100L + i * 100L
+            assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(now, i, i, ready = now < 2_150))
+            assertFalse(m.needsRouteProbe(now))
+        }
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(8_350, 80, 80))
+        assertTrue(m.needsRouteProbe(8_350))
+        m.routeProbeStarted(8_350)
+        assertFalse(m.needsRouteProbe(8_400))
+        assertEquals(StreamHealthMonitor.Action.REPLACE, m.tick(8_500, 80, 80, ready = true))
+        assertTrue(m.lostRoute(8_500, true))
+    }
+
+    @Test fun probesAreBoundedAndEarlierResultsCannotKillResumedTraffic() {
+        val m = monitor()
+        m.route(0, true)
+        m.routeProbeStarted(0)
+        assertFalse(m.needsRouteProbe(400))
+        assertTrue(m.needsRouteProbe(1_000))
+        m.routeProbeStarted(1_000)
+        assertFalse(m.needsRouteProbe(1_999))
+        assertTrue(m.needsRouteProbe(2_000))
+        assertEquals(StreamHealthMonitor.Action.KEEP, m.tick(2_100, 1, 1, ready = true))
+        assertFalse(m.lostRoute(2_100, true))
+        assertFalse(m.needsRouteProbe(2_100))
+        m.route(2_200, false)
+        assertFalse(m.needsRouteProbe(3_200))
+        assertFalse(m.lostRoute(3_200, true))
+    }
+
+    @Test fun missingCandidateDoesNotForceOrdinaryLingerOnRetirement() {
+        val m = monitor()
+        m.route(0, true)
+        assertFalse(m.lostRoute(200, true))
+        assertEquals(StreamHealthMonitor.Action.REPLACE, m.tick(3_000))
+        assertTrue(m.lostRoute(3_000, true))
+        assertTrue(m.lostRoute(3_000, false))
+    }
+
     @Test fun latestRouteGetsItsOwnObservationWindowAndSlowRttHasMoreTime() {
         val m = monitor()
         m.route(0, true)

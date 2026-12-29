@@ -98,6 +98,12 @@ Release 覆盖安装还需要记录：设备序列号、旧版本包名、安装
 - `roamRounds` 可设 1 至 30。`retireCellular=true` 在 Wi-Fi 成为默认后再关闭蜂窝，
   区分原流继续和旧路真正失效。`inputFixture=true` 增加独立输入回显检查。确认通道经 ADB
   reverse 转发本地 TCP 29977，测试端等待 READY，通过真实串流发送 F24，主机观察到按键后才返回 ACK。
+- 在模拟器上单独运行 `wifiReturnsBeforeMobileStopsDeliveringVideo`，传入 `loopbackFixture=true`。
+  使用下方转发器和按键回显，模拟器应保持蜂窝网络常开。先通过蜂窝启动，等 Wi-Fi
+  成为默认网络 3.2 秒后，检查原会话画面和输入，再给端口 29976 发送 `retire`。
+  该指令只丢弃此前已建立的测试 UDP 通道，后续通道仍可用。断包后必须在 4 秒内观察到
+  新会话、新呈现帧和已解冻输入，且原 Activity 和 Surface 保持不变。此用例验证恢复流程，
+  不衡量运营商吞吐。测试会操作模拟器无线电，不得在实体设备运行。
 - 真机仅显式运行 `briefGapsKeepTheSamePlayerAndSession`，使用 `loopbackFixture=true`。
   夹具把独立测试主机的 HTTP、HTTPS、RTSP 和三路媒体端口映射到回环地址。TCP 29976 接收
   毫秒数并返回 OK，按约定时长双向丢弃测试流的 UDP 数据。分别测 300、1000、3000 毫秒，

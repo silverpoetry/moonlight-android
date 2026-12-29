@@ -6,8 +6,11 @@ import com.limelight.nvstream.jni.MoonBridge;
 public final class StreamHealthMonitor {
     enum Action { KEEP, REQUEST_IDR, REPAIR_DECODER, REPLACE }
     private static final long NO_PROGRESS_MS = 9_000;
+    private static final long PROBE_AFTER_SILENCE_MS = 225;
+    private static final long PROBE_RETRY_MS = 1_000;
 
     private long packetAt, frameAt, outputAt, healthySince, routeAt, lastRefresh;
+    private long nextRouteProbe;
     private int packets, frame;
     private long output;
     private boolean routeChanged;
@@ -26,11 +29,27 @@ public final class StreamHealthMonitor {
     void route(long now, boolean changed) {
         routeChanged = changed;
         routeAt = now;
+        nextRouteProbe = now;
     }
 
     boolean stable() { return stable; }
     boolean waitingForVideo() { return waitingForVideo; }
     long silence(long now) { return now - packetAt; }
+
+    // Wi-Fi can become the default seconds before the cellular sockets stop.
+    // Re-probe on actual packet loss, even if the earlier read-only probe has
+    // expired or failed. A healthy overlapping path needs no periodic traffic.
+    boolean needsRouteProbe(long now) {
+        return routeChanged && silence(now) >= PROBE_AFTER_SILENCE_MS && now >= nextRouteProbe;
+    }
+
+    void routeProbeStarted(long now) {
+        nextRouteProbe = now + PROBE_RETRY_MS;
+    }
+
+    boolean lostRoute(long now, boolean hasRoute) {
+        return (!hasRoute || routeChanged) && silence(now) >= 350;
+    }
 
     Action sample(long now, int packets, int frame, long output, boolean hasRoute,
                   boolean originalGone, boolean candidateReady, int rttMs) {

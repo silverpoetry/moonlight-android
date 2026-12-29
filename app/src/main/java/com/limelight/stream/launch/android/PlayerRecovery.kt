@@ -131,6 +131,9 @@ class PlayerRecovery(
     }
 
     private val routes = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            routeChanged(network)
+        }
         override fun onLost(network: Network) {
             if (network == current) routeChanged(null)
         }
@@ -138,7 +141,7 @@ class PlayerRecovery(
             if (network == current) drive()
         }
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
-            if (properties.linkAddresses.isNotEmpty()) routeChanged(network)
+            if (network == current && properties.linkAddresses.isNotEmpty()) drive()
         }
     }
 
@@ -202,7 +205,8 @@ class PlayerRecovery(
     fun markTransportLost() {
         val session = active ?: return
         val route = original ?: return
-        if (route != networks.activeNetwork && networks.getNetworkCapabilities(route) == null) {
+        if (route != networks.activeNetwork && (networks.getNetworkCapabilities(route) == null ||
+                health?.lostRoute(now(), current != null) == true)) {
             session.connection.markLostRoute()
         }
     }
@@ -260,7 +264,8 @@ class PlayerRecovery(
         val time = now()
         // Network callbacks handle route changes. Poll only as a fallback so
         // ordinary gameplay doesn't pay a binder round trip every video sample.
-        if (!observing || time - lastRouteSample >= 2_000) {
+        val stalled = monitor != null && monitor.silence(time) >= 225
+        if (!observing || time - lastRouteSample >= (if (stalled) 300 else 2_000)) {
             lastRouteSample = time
             val network = networks.activeNetwork
             if (network != current && (network == null || networks.getLinkProperties(network) != null)) routeChanged(network)
@@ -272,9 +277,13 @@ class PlayerRecovery(
             val silent = monitor.silence(time) >= 250
             val rtt = if (silent && current != original) (MoonBridge.getEstimatedRttInfo() ushr 32).toInt() else 0
             val gone = silent && original?.let { current != it && networks.getNetworkCapabilities(it) == null } == true
-            val freshCandidate = candidate != null && time - checkedAt <= 2_000
+            val freshCandidate = hasFreshCandidate(time)
             val action = monitor.sample(time, MoonBridge.getVideoPacketProgress(), media.lastFrameNumber,
                 output, current != null, gone, freshCandidate, rtt)
+            if (!recovering && current != null && !freshCandidate &&
+                action != StreamHealthMonitor.Action.REPLACE && monitor.needsRouteProbe(time)) {
+                drive()
+            }
             if (monitor.stable() && policy.attempts > 0) policy.retryNow()
             if (output != lastOutput) {
                 lastOutput = output
@@ -301,7 +310,9 @@ class PlayerRecovery(
                 }
                 StreamHealthMonitor.Action.REPLACE -> {
                     if (target != null) {
-                        if (monitor.silence(time) >= 350 && (gone || current == null || freshCandidate)) {
+                        // Whether the old sockets can acknowledge a disconnect is
+                        // independent of whether the replacement is still fresh.
+                        if (monitor.lostRoute(time, current != null)) {
                             session.connection.markLostRoute()
                         }
                         host.onTransportStall()
@@ -311,7 +322,7 @@ class PlayerRecovery(
             }
         } else if (recovering && !awaitingPicture && !screen.paused) drive()
         if (foreground && !closed) {
-            val fast = awaitingPicture || frozen || time - transitionAt < 1_000
+            val fast = awaitingPicture || frozen || stalled || time - transitionAt < 1_000
             handler.postDelayed(sample, if (fast) 65L else 200L)
         }
     }
@@ -351,12 +362,17 @@ class PlayerRecovery(
 
     private fun status(message: Int) { screen = RecoveryScreen(player.getString(message)) }
 
+    private fun hasFreshCandidate(time: Long) = candidate != null && time - checkedAt <= CANDIDATE_TTL_MS
+
     private fun drive() {
         if (closed || !foreground || screen.paused || awaitingPicture || player.isFinishing ||
             token != null || work != null || target == null) return
         val network = current ?: return
-        if (!recovering && (network == original || active == null || probedRoute ||
-                now() - transitionAt > 5_000)) return
+        val time = now()
+        if (!recovering) {
+            if (network == original || active == null || hasFreshCandidate(time)) return
+            if ((probedRoute || time - transitionAt > 5_000) && health?.needsRouteProbe(time) != true) return
+        }
         if (recovering && policy.exhausted) return pause(R.string.recovery_exhausted)
         if (networks.activeNetwork != network || networks.getNetworkCapabilities(network) == null ||
             networks.getLinkProperties(network)?.linkAddresses.isNullOrEmpty()) return
@@ -366,7 +382,9 @@ class PlayerRecovery(
             return
         }
         val hostId = HostId.of(target.hostId)
-        if (candidate == null || (recovering && now() - checkedAt > 2_000)) {
+        if (!hasFreshCandidate(time)) {
+            candidate = null
+            health?.routeProbeStarted(time)
             val stamp = generation
             work = player.lifecycleScope.launch(start = CoroutineStart.LAZY) {
                 probedRoute = true
@@ -517,6 +535,7 @@ class PlayerRecovery(
     }
 
     private companion object {
+        const val CANDIDATE_TTL_MS = 2_000L
         const val PANEL_DELAY_MS = 2_500L
         const val MAX_WAIT_MS = 90_000L
     }

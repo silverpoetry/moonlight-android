@@ -25,6 +25,10 @@ const (
 var started = time.Now()
 var pausedUntil atomic.Int64
 
+// Advancing the generation retires only existing UDP associations. A new
+// transport can use the same test host without reviving stale connections.
+var generation atomic.Uint64
+
 func main() {
 	if len(os.Args) != 2 || (os.Args[1] != "host" && os.Args[1] != "device") {
 		fmt.Fprintln(os.Stderr, "usage: relay host|device")
@@ -64,10 +68,15 @@ func processCommands(listener net.Listener) {
 			return
 		}
 		conn.SetDeadline(time.Now().Add(2 * time.Second))
-		var ms int64
-		if _, err := fmt.Fscan(io.LimitReader(conn, 16), &ms); err == nil && ms >= 0 && ms <= 30000 {
-			pausedUntil.Store(time.Since(started).Milliseconds() + ms)
-			fmt.Fprintln(conn, "OK")
+		var command string
+		if _, err := fmt.Fscan(io.LimitReader(conn, 16), &command); err == nil {
+			if command == "retire" {
+				generation.Add(1)
+				fmt.Fprintln(conn, "OK")
+			} else if ms, err := strconv.ParseInt(command, 10, 64); err == nil && ms >= 0 && ms <= 30000 {
+				pausedUntil.Store(time.Since(started).Milliseconds() + ms)
+				fmt.Fprintln(conn, "OK")
+			}
 		}
 		conn.Close()
 	}
@@ -85,7 +94,7 @@ func sendFrame(out net.Conn, buf []byte, n int) error {
 	return err
 }
 
-func forward(out net.Conn, udp net.Conn) {
+func forward(out net.Conn, udp net.Conn, epoch uint64) {
 	defer out.Close()
 	buf := make([]byte, 65537)
 	for {
@@ -93,7 +102,7 @@ func forward(out net.Conn, udp net.Conn) {
 		if err != nil {
 			return
 		}
-		if !paused() && sendFrame(out, buf, n) != nil {
+		if generation.Load() == epoch && !paused() && sendFrame(out, buf, n) != nil {
 			return
 		}
 	}
@@ -133,8 +142,15 @@ func serve(conn net.Conn) {
 		return
 	}
 	defer udp.Close()
-	go forward(conn, udp)
-	receive(conn, func(data []byte) error { _, err := udp.Write(data); return err })
+	epoch := generation.Load()
+	go forward(conn, udp, epoch)
+	receive(conn, func(data []byte) error {
+		if generation.Load() != epoch {
+			return nil
+		}
+		_, err := udp.Write(data)
+		return err
+	})
 }
 
 func relayPort(port int) {

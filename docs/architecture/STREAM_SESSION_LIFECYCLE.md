@@ -57,6 +57,16 @@ remains usable after Wi-Fi becomes the default.
 | New route, old traffic stopped | Allow 350–750 ms depending on RTT. Require old network loss or a recent verified candidate for early replacement. Otherwise allow 3 seconds. |
 | Transport terminates | Apply the same foreground and error gates. Defer while paused. Explicit exit cancels outstanding work. |
 
+Wi-Fi may become the default while cellular keeps delivering video. No
+periodic host polling is necessary while packets advance. When the old
+stream falls silent for 225 ms on a different default route, refresh a
+missing or expired candidate even after the initial observation window.
+Allow one read-only probe at a time, at most once per second while stalled.
+The resume target must still be fresh (two seconds) and match the original
+identity. Once a silent superseded transport is retired, use the short
+disconnect budget even if the mobile network is still registered. A codec
+stall on a live transport does not qualify.
+
 If replacement is necessary, the player retires the old transport exactly
 once. The optional Android lost-route stop uses the normal teardown with an
 80 ms final reliable disconnect budget. Ordinary stops keep the two-second

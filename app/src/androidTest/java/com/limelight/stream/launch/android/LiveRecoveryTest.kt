@@ -58,20 +58,22 @@ class LiveRecoveryTest {
 
     @Test fun briefGapsKeepTheSamePlayerAndSession() = runSession(false, gaps = true)
 
-    private fun runSession(useMobile: Boolean, gaps: Boolean = false) {
+    @Test fun wifiReturnsBeforeMobileStopsDeliveringVideo() = runSession(true, delayedLoss = true)
+
+    private fun runSession(useMobile: Boolean, gaps: Boolean = false, delayedLoss: Boolean = false) {
         val pem = InstrumentationRegistry.getArguments().getString("recoveryHostCert")
         org.junit.Assume.assumeNotNull(pem)
         val args = InstrumentationRegistry.getArguments()
         val lab = args.getString("loopbackFixture") == "true"
         val rounds = args.getString("roamRounds")?.toInt()?.coerceIn(1, 30) ?: 1
         val control = args.getString("fullHandoff") == "true"
-        if (gaps) org.junit.Assume.assumeTrue(lab)
+        if (gaps || delayedLoss) org.junit.Assume.assumeTrue(lab)
         check(if (gaps) context.packageName.endsWith(".debug") else Build.HARDWARE in setOf("ranchu", "goldfish"))
         val cert = CertificateFactory.getInstance("X.509").generateCertificate(
             Base64.decode(pem, Base64.DEFAULT).inputStream(),
         ) as X509Certificate
         val client = IdentityManager(context).uniqueId
-        val address = HostEndpoint(HostEndpoint.Kind.MANUAL, if (gaps) "127.0.0.1" else "10.0.2.2", 29089)
+        val address = HostEndpoint(HostEndpoint.Kind.MANUAL, if (lab) "127.0.0.1" else "10.0.2.2", 29089)
         val http = NvHTTP(address.address, address.port, 29084, client, cert, PlatformBinding.getCryptoProvider(context))
         val host = http.getComputerDetails(http.pairedServerInfo)
         check(host.name == "Moonlight-Recovery-Test" && host.pairState == PairingManager.PairState.PAIRED)
@@ -85,6 +87,13 @@ class LiveRecoveryTest {
                 address, 29084, host.runningGameId), null, false)
         val application = context.applicationContext as MoonlightApplication
         try {
+            if (delayedLoss) {
+                shell("svc wifi disable")
+                await("initial cellular route") {
+                    manager.getNetworkCapabilities(manager.activeNetwork)
+                        ?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                }
+            }
             check(database.importHost(record))
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var launcher: ComponentActivity
@@ -133,11 +142,12 @@ class LiveRecoveryTest {
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
                 fun cellular() = manager.getNetworkCapabilities(manager.activeNetwork)
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-                fun awaitPicture(name: String, start: Long, same: Boolean?) {
+                fun awaitPicture(name: String, start: Long, same: Boolean?): Long {
                     var presented = 0L
                     val baseNanos = System.nanoTime()
                     await("fresh video $name", 35_000) {
                         if (it !== first || !first.isInputReady || first.isRecoveringStream) return@await false
+                        if (same == false && first.intent.getStringExtra(tokenKey) == token) return@await false
                         presented = first.lastPresentedFrameNanos()
                         presented > baseNanos && System.nanoTime() - presented < 300_000_000L
                     }
@@ -149,20 +159,42 @@ class LiveRecoveryTest {
                     assertSame(oldSurface, holder.surface)
                     assertTrue(oldSurface.isValid)
                     assertEquals(app.appId, first.intent.getIntExtra(AndroidStreamLaunchContract.EXTRA_APP_ID, 0))
-                    android.util.Log.i("RoamLab", "fresh $name ms=" + (SystemClock.elapsedRealtime() - start) +
+                    val elapsed = SystemClock.elapsedRealtime() - start
+                    android.util.Log.i("RoamLab", "fresh $name ms=" + elapsed +
                         " frameAgeMs=" + ((System.nanoTime() - presented) / 1_000_000) + " kept=" + kept)
                     marker(name)
+                    return elapsed
                 }
-                assertTrue(wifi())
-                if (gaps) {
+                fun relay(command: String) {
+                    java.net.Socket("127.0.0.1", 29976).use { socket ->
+                        socket.soTimeout = 2_000
+                        socket.getOutputStream().write("$command\n".toByteArray())
+                        check(socket.getInputStream().bufferedReader().readLine() == "OK")
+                    }
+                }
+                if (!delayedLoss) assertTrue(wifi())
+                if (delayedLoss) {
+                    // Mobile is still registered after Wi-Fi wins. Leave video healthy until
+                    // the first candidate has expired, then blackhole only the old sockets.
+                    val old = requireNotNull(manager.activeNetwork)
+                    assertTrue(cellular())
+                    shell("svc wifi enable")
+                    await("return to Wi-Fi") { wifi() }
+                    SystemClock.sleep(3_200)
+                    assertNotNull(manager.getNetworkCapabilities(old))
+                    awaitPicture("overlap", SystemClock.elapsedRealtime(), true)
+                    val lost = SystemClock.elapsedRealtime()
+                    relay("retire")
+                    val elapsed = awaitPicture("return-wifi", lost, false)
+                    assertTrue("Wi-Fi takeover took $elapsed ms", elapsed < 4_000)
+                    assertTrue(wifi())
+                    assertNotNull(manager.getNetworkCapabilities(old))
+                    instrumentation.runOnMainSync { first.disconnect() }
+                } else if (gaps) {
                     marker("initial")
                     repeat(rounds) { round ->
                         for (ms in listOf(300, 1_000, 3_000)) {
-                            java.net.Socket("127.0.0.1", 29976).use { socket ->
-                                socket.soTimeout = 2_000
-                                socket.getOutputStream().write("$ms\n".toByteArray())
-                                check(socket.getInputStream().bufferedReader().readLine() == "OK")
-                            }
+                            relay(ms.toString())
                             SystemClock.sleep(ms.toLong())
                             awaitPicture("gap-$round-$ms", SystemClock.elapsedRealtime(), true)
                             SystemClock.sleep(350)
