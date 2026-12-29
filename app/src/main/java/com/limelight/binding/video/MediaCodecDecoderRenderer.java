@@ -45,6 +45,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private final ArrayList<byte[]> spsBuffers = new ArrayList<>();
     private final ArrayList<byte[]> ppsBuffers = new ArrayList<>();
     private boolean submittedCsd;
+    private final Object hdrMetadataLock = new Object();
     private byte[] currentHdrMetadata;
 
     private int nextInputBufferIndex = -1;
@@ -274,9 +275,13 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private void configureAndStartDecoder(MediaFormat format) {
         // Set HDR metadata if present
-        if (currentHdrMetadata != null) {
+        byte[] currentHdr;
+        synchronized (hdrMetadataLock) {
+            currentHdr = currentHdrMetadata;
+        }
+        if (currentHdr != null) {
             ByteBuffer hdrStaticInfo = ByteBuffer.allocate(25).order(ByteOrder.LITTLE_ENDIAN);
-            ByteBuffer hdrMetadata = ByteBuffer.wrap(currentHdrMetadata).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer hdrMetadata = ByteBuffer.wrap(currentHdr).order(ByteOrder.LITTLE_ENDIAN);
 
             // Create a HDMI Dynamic Range and Mastering InfoFrame as defined by CTA-861.3
             hdrStaticInfo.put((byte) 0); // Metadata type
@@ -1077,16 +1082,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void setHdrMode(boolean enabled, byte[] hdrMetadata) {
-        // All supported Android versions expose HDR static metadata.
-        if (currentHdrMetadata != null && (!enabled || hdrMetadata == null)) {
-            currentHdrMetadata = null;
-        }
-        else if (enabled && hdrMetadata != null && !Arrays.equals(currentHdrMetadata, hdrMetadata)) {
-            currentHdrMetadata = hdrMetadata;
-        }
-        else {
-            // Nothing to do
+        // A metadata update may arrive on the control thread while a codec is
+        // being configured. Publish only complete, immutable snapshots.
+        if (enabled && hdrMetadata != null && hdrMetadata.length < 24) {
+            LimeLog.warning("Ignoring incomplete HDR static metadata");
             return;
+        }
+        synchronized (hdrMetadataLock) {
+            byte[] updated = enabled ? hdrMetadata : null;
+            if (Arrays.equals(currentHdrMetadata, updated)) {
+                return;
+            }
+            currentHdrMetadata = updated == null ? null : updated.clone();
         }
 
         // If we reach this point, we need to restart the MediaCodec instance to
@@ -1456,15 +1463,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     }
 
                     // Submit all CSD when we receive the first non-CSD blob in an IDR frame
-                    for (byte[] vpsBuffer : vpsBuffers) {
-                        nextInputBuffer.put(vpsBuffer);
-                    }
-                    for (byte[] spsBuffer : spsBuffers) {
-                        nextInputBuffer.put(spsBuffer);
-                    }
-                    for (byte[] ppsBuffer : ppsBuffers) {
-                        nextInputBuffer.put(ppsBuffer);
-                    }
+                    putCodecConfiguration(0);
 
                     if (!queueNextInputBuffer(0, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)) {
                         return MoonBridge.DR_NEED_IDR;
@@ -1510,15 +1509,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             // If we are using fused IDR frames, submit the CSD with each IDR frame
             if (fusedIdrFrame && !csdSubmittedForThisFrame) {
-                for (byte[] vpsBuffer : vpsBuffers) {
-                    nextInputBuffer.put(vpsBuffer);
-                }
-                for (byte[] spsBuffer : spsBuffers) {
-                    nextInputBuffer.put(spsBuffer);
-                }
-                for (byte[] ppsBuffer : ppsBuffers) {
-                    nextInputBuffer.put(ppsBuffer);
-                }
+                putCodecConfiguration(decodeUnitLength);
             }
         }
 
@@ -1532,15 +1523,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         numFramesIn++;
 
-        if (decodeUnitLength > nextInputBuffer.limit() - nextInputBuffer.position()) {
-            IllegalArgumentException exception = new IllegalArgumentException(
-                    "Decode unit length "+decodeUnitLength+" too large for input buffer "+nextInputBuffer.limit());
-            if (!reportedCrash) {
-                reportedCrash = true;
-                crashListener.notifyCrash(exception);
-            }
-            throw new RendererException(this, exception);
-        }
+        requireInputCapacity(decodeUnitLength);
 
         // Copy data from our buffer list into the input buffer
         nextInputBuffer.put(decodeUnitData, 0, decodeUnitLength);
@@ -1552,13 +1535,34 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return MoonBridge.DR_OK;
     }
 
+    private void requireInputCapacity(long bytes) {
+        if (bytes < 0 || bytes > nextInputBuffer.remaining()) {
+            IllegalArgumentException exception = new IllegalArgumentException(
+                    "Decode unit length " + bytes + " too large for input buffer " + nextInputBuffer.remaining());
+            if (!reportedCrash) {
+                reportedCrash = true;
+                crashListener.notifyCrash(exception);
+            }
+            throw new RendererException(this, exception);
+        }
+    }
+
+    private void putCodecConfiguration(int pictureBytes) {
+        long required = pictureBytes;
+        for (byte[] vps : vpsBuffers) required += vps.length;
+        for (byte[] sps : spsBuffers) required += sps.length;
+        for (byte[] pps : ppsBuffers) required += pps.length;
+        // Preflight the complete fused access unit before writing any part of it.
+        requireInputCapacity(required);
+        for (byte[] vps : vpsBuffers) nextInputBuffer.put(vps);
+        for (byte[] sps : spsBuffers) nextInputBuffer.put(sps);
+        for (byte[] pps : ppsBuffers) nextInputBuffer.put(pps);
+    }
+
     private boolean replaySps() {
         if (!fetchNextInputBuffer()) {
             return false;
         }
-
-        // Write the Annex B header
-        nextInputBuffer.put(new byte[]{0x00, 0x00, 0x00, 0x01, 0x67});
 
         // Switch the H264 profile back to high
         savedSps.profileIdc = 100;
@@ -1569,6 +1573,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         // The H264Utils.writeSPS function safely handles
         // Annex B NALUs (including NALUs with escape sequences)
         ByteBuffer escapedNalu = H264Utils.writeSPS(savedSps, 128);
+        requireInputCapacity(5L + escapedNalu.remaining());
+        nextInputBuffer.put(new byte[]{0x00, 0x00, 0x00, 0x01, 0x67});
         nextInputBuffer.put(escapedNalu);
 
         // No need for the SPS anymore
