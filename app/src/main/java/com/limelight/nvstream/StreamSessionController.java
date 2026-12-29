@@ -7,7 +7,9 @@ import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * Owns the lifecycle of one stream connection and exposes one authoritative
@@ -23,6 +25,12 @@ public final class StreamSessionController implements NvConnectionListener {
     private boolean startRequested;
     private boolean stopScheduled;
     private boolean destroyed;
+    private final CompletableFuture<Boolean> stopped = new CompletableFuture<>();
+
+    /** Resolves after the transport has relinquished the process-global bridge. */
+    public void whenStopped(Consumer<Boolean> action) {
+        stopped.thenAccept(action);
+    }
 
     public StreamSessionController(NvConnection connection,
                                    NvConnectionListener delegate) {
@@ -100,10 +108,12 @@ public final class StreamSessionController implements NvConnectionListener {
                     synchronized (stateLock) {
                         state = SessionState.STOPPED;
                     }
+                    stopped.complete(true);
                 } catch (RuntimeException | Error error) {
                     synchronized (stateLock) {
                         state = SessionState.FAILED;
                     }
+                    stopped.complete(false);
                     LimeLog.severe(
                             "Stream session cleanup failed: " + error);
                 }
@@ -114,6 +124,7 @@ public final class StreamSessionController implements NvConnectionListener {
                 state = SessionState.FAILED;
                 stopScheduled = false;
             }
+            stopped.complete(false);
             LimeLog.severe(
                     "Unable to schedule stream session cleanup: " + error);
             return false;

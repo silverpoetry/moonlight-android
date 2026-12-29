@@ -437,6 +437,21 @@ Java_com_limelight_nvstream_jni_MoonBridge_stopConnection(JNIEnv *env, jclass cl
 }
 
 JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_stopConnectionForLostRoute(JNIEnv *env, jclass clazz) {
+    LiStopConnectionForLostRoute();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getVideoPacketProgress(JNIEnv *env, jclass clazz) {
+    return (jint)LiGetVideoPacketProgress();
+}
+
+JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_requestRecoveryFrame(JNIEnv *env, jclass clazz) {
+    LiRequestIdrFrame();
+}
+
+JNIEXPORT void JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_interruptConnection(JNIEnv *env, jclass clazz) {
     LiInterruptConnection();
 }

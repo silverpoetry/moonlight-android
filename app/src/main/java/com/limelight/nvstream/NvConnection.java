@@ -39,6 +39,7 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.input.MouseButtonPacket;
+import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.filetransfer.ClipboardFileDownloadResult;
 import com.limelight.nvstream.mic.MicrophoneUplinkController;
@@ -70,7 +71,65 @@ public class NvConnection implements StreamSessionConnection,
     private final Object connectionLifecycleLock = new Object();
     private final Object mousePositionLock = new Object();
     private boolean startRequested;
-    private boolean stopRequested;
+    private volatile boolean stopRequested;
+    private volatile boolean inputSuspended;
+    private final Object pressedLock = new Object();
+    private final java.util.Map<Short, Byte> pressedKeys = new java.util.HashMap<>();
+    private int pressedButtons;
+    private int nonNeutralControllers;
+    private short controllerMask;
+    private volatile boolean lostRoute;
+    private Network recoveryRoute;
+
+    public void prepareRecovery(Network route) {
+        if (resumeOnlyHostId == null || startRequested) throw new IllegalStateException();
+        recoveryRoute = route;
+        inputSuspended = true;
+    }
+
+    private boolean currentRoute() {
+        return recoveryRoute == null || recoveryRoute.equals(
+                appContext.getSystemService(ConnectivityManager.class).getActiveNetwork());
+    }
+
+    public void markLostRoute() {
+        lostRoute = true;
+    }
+
+    /** Queue releases on the old connection, never replay a press after an interruption. */
+    public void setInputSuspended(boolean suspended) {
+        synchronized (pressedLock) {
+            if (inputSuspended == suspended) return;
+            inputSuspended = suspended;
+            if (!suspended || stopRequested) return;
+            pressedKeys.forEach((key, flags) ->
+                    MoonBridge.sendKeyboardInput(key, KeyboardPacket.KEY_UP, (byte) 0, flags));
+            pressedKeys.clear();
+            for (byte button = 1; button <= MouseButtonPacket.BUTTON_X2; button++) {
+                if ((pressedButtons & (1 << button)) != 0) {
+                    MoonBridge.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, button);
+                }
+            }
+            pressedButtons = 0;
+            for (short i = 0; i < 16; i++) {
+                if ((nonNeutralControllers & controllerMask & (1 << i)) != 0) {
+                    MoonBridge.sendMultiControllerInput(i, controllerMask, 0,
+                            (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
+                }
+            }
+            nonNeutralControllers = 0;
+        }
+    }
+
+    private boolean canSendInput() {
+        return !isMonkey && !inputSuspended && !stopRequested;
+    }
+
+    public void requestRecoveryFrame() {
+        synchronized (connectionLifecycleLock) {
+            if (!stopRequested && bridgeLease != null) MoonBridge.requestRecoveryFrame();
+        }
+    }
     private Thread startThread;
     private NvHTTP preparingHttp;
     private volatile HostStage hostStage = HostStage.CHECK_HOST;
@@ -284,7 +343,8 @@ public class NvConnection implements StreamSessionConnection,
                         stopClipboardSync();
                     } finally {
                         try {
-                            MoonBridge.stopConnection();
+                            if (lostRoute) MoonBridge.stopConnectionForLostRoute();
+                            else MoonBridge.stopConnection();
                         } finally {
                             cleanupBridge(ownedLease);
                         }
@@ -491,6 +551,7 @@ public class NvConnection implements StreamSessionConnection,
                 context.serverCert,
                 cryptoProvider);
 
+        h.useRoute(recoveryRoute);
         h.trackPendingRequests();
         synchronized (connectionLifecycleLock) {
             if (stopRequested) {
@@ -594,6 +655,9 @@ public class NvConnection implements StreamSessionConnection,
         if (details.runningGameId != 0) {
             try {
                 if (details.runningGameId == app.getAppId()) {
+                    if (isStopRequested() || !currentRoute()) {
+                        throw new InterruptedIOException("Route changed before resume");
+                    }
                     entering(HostStage.RESUME);
                     if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
                         context.connListener.displayMessage("Failed to resume existing session");
@@ -764,8 +828,9 @@ public class NvConnection implements StreamSessionConnection,
             // The lease establishes ownership across the whole streaming
             // lifetime, while this monitor serializes setup and teardown.
             synchronized (MoonBridge.class) {
-                if (isStopRequested()) {
+                if (isStopRequested() || !currentRoute()) {
                     releaseBridgeLease(acquiredLease);
+                    if (!isStopRequested()) connectionListener.stageFailed("network-changed", 0, 0);
                     return;
                 }
 
@@ -788,6 +853,10 @@ public class NvConnection implements StreamSessionConnection,
                         clipboardSyncController.start();
                     }
                     if (isStopRequested()) {
+                        return;
+                    }
+                    if (!currentRoute()) {
+                        connectionListener.stageFailed("network-changed", 0, 0);
                         return;
                     }
                     // Use the peer selected by the authenticated launch response.
@@ -857,7 +926,7 @@ public class NvConnection implements StreamSessionConnection,
 
     public void sendMouseMove(final short deltaX, final short deltaY)
     {
-        if (!isMonkey) {
+        if (canSendInput()) {
             if (useAbsoluteMousePosition) {
                 synchronized (mousePositionLock) {
                     if (isValidMouseReference(mouseReferenceWidth, mouseReferenceHeight)) {
@@ -874,7 +943,7 @@ public class NvConnection implements StreamSessionConnection,
 
     public void sendMousePosition(short x, short y, short referenceWidth, short referenceHeight)
     {
-        if (!isMonkey && isValidMouseReference(referenceWidth, referenceHeight)) {
+        if (canSendInput() && isValidMouseReference(referenceWidth, referenceHeight)) {
             synchronized (mousePositionLock) {
                 sendAbsoluteMousePositionLocked(x, y, referenceWidth, referenceHeight);
             }
@@ -883,7 +952,7 @@ public class NvConnection implements StreamSessionConnection,
 
     public void sendMouseMoveAsMousePosition(short deltaX, short deltaY, short referenceWidth, short referenceHeight)
     {
-        if (!isMonkey && isValidMouseReference(referenceWidth, referenceHeight)) {
+        if (canSendInput() && isValidMouseReference(referenceWidth, referenceHeight)) {
             synchronized (mousePositionLock) {
                 sendAbsoluteMouseDeltaLocked(deltaX, deltaY,
                         referenceWidth, referenceHeight);
@@ -967,7 +1036,7 @@ public class NvConnection implements StreamSessionConnection,
 
     public void sendMouseButtonDown(final byte mouseButton)
     {
-        if (!isMonkey) {
+        if (canSendInput()) {
             synchronized (mousePositionLock) {
                 // A second client may have moved the shared desktop cursor since
                 // our last motion. Preserve this client's visible absolute position.
@@ -977,14 +1046,20 @@ public class NvConnection implements StreamSessionConnection,
                             (short) Math.round(normalizedMouseY * (mouseReferenceHeight - 1)),
                             (short) mouseReferenceWidth, (short) mouseReferenceHeight);
                 }
-                MoonBridge.sendMouseButton(MouseButtonPacket.PRESS_EVENT, mouseButton);
+                synchronized (pressedLock) {
+                    if (!canSendInput()) return;
+                    pressedButtons |= 1 << mouseButton;
+                    MoonBridge.sendMouseButton(MouseButtonPacket.PRESS_EVENT, mouseButton);
+                }
             }
         }
     }
 
     public void sendMouseButtonUp(final byte mouseButton)
     {
-        if (!isMonkey) {
+        synchronized (pressedLock) {
+            if (!canSendInput()) return;
+            pressedButtons &= ~(1 << mouseButton);
             MoonBridge.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, mouseButton);
         }
     }
@@ -995,45 +1070,55 @@ public class NvConnection implements StreamSessionConnection,
             final short leftStickX, final short leftStickY,
             final short rightStickX, final short rightStickY)
     {
-        if (!isMonkey) {
+        synchronized (pressedLock) {
+            if (!canSendInput()) return;
+            controllerMask = activeGamepadMask;
+            if ((buttonFlags | leftTrigger | rightTrigger | leftStickX | leftStickY | rightStickX | rightStickY) != 0) {
+                nonNeutralControllers |= 1 << controllerNumber;
+            } else {
+                nonNeutralControllers &= ~(1 << controllerNumber);
+            }
             MoonBridge.sendMultiControllerInput(controllerNumber, activeGamepadMask, buttonFlags,
                     leftTrigger, rightTrigger, leftStickX, leftStickY, rightStickX, rightStickY);
         }
     }
 
     public void sendKeyboardInput(final short keyMap, final byte keyDirection, final byte modifier, final byte flags) {
-        if (!isMonkey) {
+        synchronized (pressedLock) {
+            if (!canSendInput()) return;
+            if (keyDirection == KeyboardPacket.KEY_DOWN) pressedKeys.put(keyMap, flags);
+            else pressedKeys.remove(keyMap);
             MoonBridge.sendKeyboardInput(keyMap, keyDirection, modifier, flags);
         }
     }
 
     public void sendMouseScroll(final byte scrollClicks) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             MoonBridge.sendMouseHighResScroll((short)(scrollClicks * 120)); // WHEEL_DELTA
         }
     }
 
     public void sendMouseHScroll(final byte scrollClicks) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             MoonBridge.sendMouseHighResHScroll((short)(scrollClicks * 120)); // WHEEL_DELTA
         }
     }
 
     public void sendMouseHighResScroll(final short scrollAmount) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             MoonBridge.sendMouseHighResScroll(scrollAmount);
         }
     }
 
     public void sendMouseHighResHScroll(final short scrollAmount) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             MoonBridge.sendMouseHighResHScroll(scrollAmount);
         }
     }
 
     public int sendTouchEvent(byte eventType, int pointerId, float x, float y, float pressureOrDistance,
                               float contactAreaMajor, float contactAreaMinor, short rotation) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendTouchEvent(eventType, pointerId, x, y, pressureOrDistance,
                     contactAreaMajor, contactAreaMinor, rotation);
         }
@@ -1045,7 +1130,7 @@ public class NvConnection implements StreamSessionConnection,
     public int sendTouchpadEvent(byte eventType, int pointerId, float x, float y, float pressure,
                                  float contactAreaMajor, float contactAreaMinor, short rotation,
                                  short deviceWidthMm, short deviceHeightMm, byte buttonState) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendTouchpadEvent(eventType, pointerId, x, y, pressure,
                     contactAreaMajor, contactAreaMinor, rotation,
                     deviceWidthMm, deviceHeightMm, buttonState);
@@ -1058,7 +1143,7 @@ public class NvConnection implements StreamSessionConnection,
     public int sendTouchpadFrameEvent(byte contactCount, byte[] eventTypes, int[] pointerIds,
                                       float[] x, float[] y, float[] pressure, short rotation,
                                       short deviceWidthMm, short deviceHeightMm, byte buttonState) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendTouchpadFrameEvent(contactCount, eventTypes, pointerIds,
                     x, y, pressure, rotation, deviceWidthMm, deviceHeightMm, buttonState);
         }
@@ -1070,7 +1155,7 @@ public class NvConnection implements StreamSessionConnection,
     public int sendPenEvent(byte eventType, byte toolType, byte penButtons, float x, float y,
                             float pressureOrDistance, float contactAreaMajor, float contactAreaMinor,
                             short rotation, byte tilt) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendPenEvent(eventType, toolType, penButtons, x, y, pressureOrDistance,
                     contactAreaMajor, contactAreaMinor, rotation, tilt);
         }
@@ -1081,12 +1166,13 @@ public class NvConnection implements StreamSessionConnection,
 
     public int sendControllerArrivalEvent(byte controllerNumber, short activeGamepadMask, byte type,
                                           int supportedButtonFlags, short capabilities) {
+        if (stopRequested) return MoonBridge.LI_ERR_UNSUPPORTED;
         return MoonBridge.sendControllerArrivalEvent(controllerNumber, activeGamepadMask, type, supportedButtonFlags, capabilities);
     }
 
     public int sendControllerTouchEvent(byte controllerNumber, byte eventType, int pointerId,
                                         float x, float y, float pressure) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendControllerTouchEvent(controllerNumber, eventType, pointerId, x, y, pressure);
         }
         else {
@@ -1096,7 +1182,7 @@ public class NvConnection implements StreamSessionConnection,
 
     public int sendControllerMotionEvent(byte controllerNumber, byte motionType,
                                          float x, float y, float z) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             return MoonBridge.sendControllerMotionEvent(controllerNumber, motionType, x, y, z);
         }
         else {
@@ -1105,11 +1191,11 @@ public class NvConnection implements StreamSessionConnection,
     }
 
     public void sendControllerBatteryEvent(byte controllerNumber, byte batteryState, byte batteryPercentage) {
-        MoonBridge.sendControllerBatteryEvent(controllerNumber, batteryState, batteryPercentage);
+        if (!stopRequested) MoonBridge.sendControllerBatteryEvent(controllerNumber, batteryState, batteryPercentage);
     }
 
     public void sendUtf8Text(final String text) {
-        if (!isMonkey) {
+        if (canSendInput()) {
             MoonBridge.sendUtf8Text(text);
         }
     }

@@ -18,7 +18,24 @@ internal class StreamRecoveryPolicy(attempts: Int) {
         attempts++
     }
 
+    // A verified, presented frame invalidates the probe failure streak. A
+    // succession of short-lived transports on the very same path still counts
+    // against the old anti-loop budget until it has streamed stably.
+    private var consecutiveFailures = 0
+
+    fun pictureRestored(differentNetwork: Boolean) {
+        consecutiveFailures = 0
+        if (differentNetwork) attempts = 0
+    }
+
+    fun failureDelayMs(readOnly: Boolean): Long {
+        consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(MAX_ATTEMPTS)
+        val initial = if (readOnly) 250L else 1_000L
+        return minOf(10_000L, initial shl (consecutiveFailures - 1))
+    }
+
     fun retryNow() {
+        consecutiveFailures = 0
         attempts = 0
     }
 
@@ -43,6 +60,15 @@ internal class RecoveryTarget(
     val certificate: ByteArray,
     val app: NvApp,
 ) {
+    fun stillPaired(snapshot: HostRuntimeSnapshot, currentClient: String): Boolean {
+        if (clientId != currentClient || !snapshot.connectionState.hostId.value.equals(hostId, ignoreCase = true)) return false
+        return try {
+            certificate.contentEquals(snapshot.persistedHost.pinnedCertificate?.encoded)
+        } catch (_: CertificateEncodingException) {
+            false
+        }
+    }
+
     fun request(snapshot: HostRuntimeSnapshot, currentClient: String): StreamLaunchRequest? {
         val state = snapshot.connectionState
         if (!state.hostId.value.equals(hostId, ignoreCase = true) || clientId != currentClient ||

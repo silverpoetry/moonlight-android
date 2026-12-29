@@ -24,7 +24,7 @@ import java.security.cert.X509Certificate
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Only invoked explicitly against a disposable emulator and a loopback, desktop-only Sunshine. */
+/** Opt-in disposable host. Radio controls are restricted to the emulator. */
 class LiveRecoveryTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -47,7 +47,7 @@ class LiveRecoveryTest {
                 satisfied = matches(activity)
             }
             if (satisfied) return
-            SystemClock.sleep(200)
+            SystemClock.sleep(40)
         }
         fail("Timeout waiting for $label, last activity $last")
     }
@@ -56,15 +56,22 @@ class LiveRecoveryTest {
 
     @Test fun switchToMobileThenCancelSecondOutage() = runSession(true)
 
-    private fun runSession(useMobile: Boolean) {
+    @Test fun briefGapsKeepTheSamePlayerAndSession() = runSession(false, gaps = true)
+
+    private fun runSession(useMobile: Boolean, gaps: Boolean = false) {
         val pem = InstrumentationRegistry.getArguments().getString("recoveryHostCert")
         org.junit.Assume.assumeNotNull(pem)
-        check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val args = InstrumentationRegistry.getArguments()
+        val lab = args.getString("loopbackFixture") == "true"
+        val rounds = args.getString("roamRounds")?.toInt()?.coerceIn(1, 30) ?: 1
+        val control = args.getString("fullHandoff") == "true"
+        if (gaps) org.junit.Assume.assumeTrue(lab)
+        check(if (gaps) context.packageName.endsWith(".debug") else Build.HARDWARE in setOf("ranchu", "goldfish"))
         val cert = CertificateFactory.getInstance("X.509").generateCertificate(
             Base64.decode(pem, Base64.DEFAULT).inputStream(),
         ) as X509Certificate
         val client = IdentityManager(context).uniqueId
-        val address = HostEndpoint(HostEndpoint.Kind.MANUAL, "10.0.2.2", 29089)
+        val address = HostEndpoint(HostEndpoint.Kind.MANUAL, if (gaps) "127.0.0.1" else "10.0.2.2", 29089)
         val http = NvHTTP(address.address, address.port, 29084, client, cert, PlatformBinding.getCryptoProvider(context))
         val host = http.getComputerDetails(http.pairedServerInfo)
         check(host.name == "Moonlight-Recovery-Test" && host.pairState == PairingManager.PairState.PAIRED)
@@ -80,62 +87,157 @@ class LiveRecoveryTest {
         try {
             check(database.importHost(record))
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { assertTrue(AndroidStreamLauncher(it).launch(snapshot, app, client).isStarted) }
+                lateinit var launcher: ComponentActivity
+                scenario.onActivity {
+                    launcher = it
+                    assertTrue(AndroidStreamLauncher(it).launch(snapshot, app, client).isStarted)
+                }
                 var player: Game? = null
                 await("first player") {
                     player = it as? Game
                     player?.isSessionConnected == true
                 }
-                SystemClock.sleep(4_000)
-                assertTrue(manager.getNetworkCapabilities(manager.activeNetwork)
-                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
-                if (!useMobile) shell("svc data disable")
-                shell("svc wifi disable")
-                if (useMobile) {
-                    await("mobile network") {
-                        manager.getNetworkCapabilities(manager.activeNetwork)
-                            ?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                val first = requireNotNull(player)
+                val oldSurface = first.findViewById<android.view.SurfaceView>(com.limelight.R.id.surfaceView).holder.surface
+                var surfaceDestroyed = false
+                val holder = first.findViewById<android.view.SurfaceView>(com.limelight.R.id.surfaceView).holder
+                instrumentation.runOnMainSync {
+                    holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: android.view.SurfaceHolder) = Unit
+                        override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, w: Int, h: Int) = Unit
+                        override fun surfaceDestroyed(holder: android.view.SurfaceHolder) { surfaceDestroyed = true }
+                    })
+                }
+                val tokenKey = AndroidStreamLaunchContract.EXTRA_SESSION_TOKEN
+                var token = first.intent.getStringExtra(tokenKey)
+                if (control) instrumentation.runOnMainSync { first.intent.putExtra("testFullHandoff", true) }
+                SystemClock.sleep(2_000)
+                fun marker(name: String) {
+                    if (!lab && args.getString("inputFixture") != "true") return
+                    val sent = SystemClock.elapsedRealtime()
+                    // Only the acknowledgement channel uses ADB reverse. The
+                    // F24 packet must reach Sunshine through the stream.
+                    java.net.Socket("127.0.0.1", 29977).use { socket ->
+                        socket.soTimeout = 3_000
+                        val input = socket.getInputStream().bufferedReader()
+                        check(input.readLine() == "READY")
+                        instrumentation.runOnMainSync {
+                            check(first.isInputReady)
+                            first.sendKeyboardChord(shortArrayOf(0x8087.toShort())) // VK_F24
+                        }
+                        check(input.readLine() == "ACK") { "Test marker did not reach the host" }
+                        android.util.Log.i("RoamLab", "echo $name ms=" + (SystemClock.elapsedRealtime() - sent))
                     }
+                }
+                fun wifi() = manager.getNetworkCapabilities(manager.activeNetwork)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                fun cellular() = manager.getNetworkCapabilities(manager.activeNetwork)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                fun awaitPicture(name: String, start: Long, same: Boolean?) {
+                    var presented = 0L
+                    val baseNanos = System.nanoTime()
+                    await("fresh video $name", 35_000) {
+                        if (it !== first || !first.isInputReady || first.isRecoveringStream) return@await false
+                        presented = first.lastPresentedFrameNanos()
+                        presented > baseNanos && System.nanoTime() - presented < 300_000_000L
+                    }
+                    val current = first.intent.getStringExtra(tokenKey)
+                    val kept = token == current
+                    if (same != null) assertEquals(same, kept)
+                    token = current
+                    assertFalse(surfaceDestroyed)
+                    assertSame(oldSurface, holder.surface)
+                    assertTrue(oldSurface.isValid)
+                    assertEquals(app.appId, first.intent.getIntExtra(AndroidStreamLaunchContract.EXTRA_APP_ID, 0))
+                    android.util.Log.i("RoamLab", "fresh $name ms=" + (SystemClock.elapsedRealtime() - start) +
+                        " frameAgeMs=" + ((System.nanoTime() - presented) / 1_000_000) + " kept=" + kept)
+                    marker(name)
+                }
+                assertTrue(wifi())
+                if (gaps) {
+                    marker("initial")
+                    repeat(rounds) { round ->
+                        for (ms in listOf(300, 1_000, 3_000)) {
+                            java.net.Socket("127.0.0.1", 29976).use { socket ->
+                                socket.soTimeout = 2_000
+                                socket.getOutputStream().write("$ms\n".toByteArray())
+                                check(socket.getInputStream().bufferedReader().readLine() == "OK")
+                            }
+                            SystemClock.sleep(ms.toLong())
+                            awaitPicture("gap-$round-$ms", SystemClock.elapsedRealtime(), true)
+                            SystemClock.sleep(350)
+                        }
+                    }
+                    instrumentation.runOnMainSync { first.disconnect() }
                 } else {
-                    await("waiting for the network", 18_000) {
-                        it is StreamRecoveryActivity && manager.activeNetwork == null
+                    if (!useMobile) shell("svc data disable")
+                    repeat(if (useMobile && !control) rounds else 1) { round ->
+                        shell("svc wifi disable")
+                        if (useMobile) {
+                            await("mobile network") { cellular() }
+                        } else {
+                            await("no default route") { manager.activeNetwork == null }
+                            SystemClock.sleep(1_000)
+                            shell("svc wifi enable")
+                            await("restore wifi") { wifi() }
+                        }
+                        if (control) {
+                            await("full handoff", 50_000) { it is Game && it !== first && it.isSessionConnected }
+                            return@repeat
+                        }
+                        val start = SystemClock.elapsedRealtime()
+                        if (useMobile) {
+                            awaitPicture("cell-$round", start, if (round == 0) false else null)
+                            SystemClock.sleep(800)
+                            shell("svc wifi enable")
+                            await("back to wifi") { wifi() }
+                            awaitPicture("wifi-$round", SystemClock.elapsedRealtime(), null)
+                            SystemClock.sleep(800)
+                            if (args.getString("retireCellular") == "true") {
+                                shell("svc data disable")
+                                val lost = SystemClock.elapsedRealtime()
+                                SystemClock.sleep(500)
+                                awaitPicture("wifi-only-$round", lost, null)
+                                shell("svc data enable")
+                                SystemClock.sleep(1_200)
+                            }
+                        } else {
+                            awaitPicture("offline-$round", start, null)
+                            instrumentation.runOnMainSync { first.disconnect() }
+                        }
                     }
-                    SystemClock.sleep(4_000)
-                    shell("svc wifi enable")
-                }
-                await("resumed player", 50_000) { it is Game && it !== player && it.isSessionConnected }
-                SystemClock.sleep(11_000)
-                await("stable player", 1_500) {
-                    if (it !is Game || it === player || !it.isSessionConnected) false else {
-                        assertEquals(app.appId, it.intent.getIntExtra(AndroidStreamLaunchContract.EXTRA_APP_ID, 0))
-                        assertTrue(it.intent.getIntExtra(AndroidStreamLaunchContract.EXTRA_RECOVERY_ATTEMPTS, 0) > 0)
-                        if (!useMobile) it.disconnect()
-                        true
+                    if (control) {
+                        instrumentation.runOnMainSync {
+                            (ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                                .first { it is Game } as Game).disconnect()
+                        }
+                    } else if (useMobile) {
+                        shell("svc data disable")
+                        shell("svc wifi disable")
+                        await("second recovery", 20_000) {
+                            it === first && first.isRecoveringStream && first.hasWindowFocus() && manager.activeNetwork == null
+                        }
+                        shell("input keyevent KEYCODE_BACK")
+                        await("leave recovery") { it?.javaClass == ComponentActivity::class.java }
+                        shell("svc wifi enable")
+                        await("Wi-Fi") { wifi() }
+                        SystemClock.sleep(3_000)
+                        await("no relaunch after cancel", 1000) { it?.javaClass == ComponentActivity::class.java }
                     }
-                }
-                if (useMobile) {
-                    shell("svc data disable")
-                    await("second recovery", 20_000) {
-                        it is StreamRecoveryActivity && it.hasWindowFocus() && manager.activeNetwork == null
-                    }
-                    shell("input keyevent KEYCODE_BACK")
-                    await("leave recovery") { it?.javaClass == ComponentActivity::class.java }
-                    shell("svc wifi enable")
-                    await("Wi-Fi") {
-                        manager.getNetworkCapabilities(manager.activeNetwork)
-                            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-                    }
-                    SystemClock.sleep(3_000)
-                    await("no relaunch after cancel", 1000) { it?.javaClass == ComponentActivity::class.java }
                 }
                 await("release") { !application.streamSessionCoordinator.isBusy }
+                // Finish our own activity. Avoid an external empty-activity launch on MIUI.
+                instrumentation.runOnMainSync { launcher.finish() }
+                await("launcher destroyed") { launcher.isDestroyed }
             }
         } finally {
-            shell("svc wifi enable")
-            shell("svc data enable")
+            if (!gaps) {
+                shell("svc wifi enable")
+                shell("svc data enable")
+            }
             database.deleteHost(id)
             database.close()
-            await("restore emulator route", 15_000) {
+            if (!gaps) await("restore emulator route", 15_000) {
                 manager.getNetworkCapabilities(manager.activeNetwork)
                     ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             }

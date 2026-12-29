@@ -132,6 +132,21 @@ public class NvHTTP {
         return connectedAddress;
     }
 
+    /** Apply before the first call on a dedicated, single-attempt instance. */
+    public void useRoute(android.net.Network network) {
+        if (network == null) return;
+        httpClientLongConnectTimeout = onRoute(httpClientLongConnectTimeout, network);
+        httpClientShortConnectTimeout = onRoute(httpClientShortConnectTimeout, network);
+        httpClientLongConnectNoReadTimeout = onRoute(httpClientLongConnectNoReadTimeout, network);
+    }
+
+    private static OkHttpClient onRoute(OkHttpClient base, android.net.Network network) {
+        return base.newBuilder()
+                .dns(host -> java.util.Arrays.asList(network.getAllByName(host)))
+                .socketFactory(network.getSocketFactory())
+                .build();
+    }
+
     public void trackPendingRequests() {
         trackPendingRequests = true;
     }
@@ -445,6 +460,11 @@ public class NvHTTP {
     public ServerInfoResponse getPairedServerInfo() throws IOException, XmlPullParserException {
         if (serverCert == null) throw new HostHttpResponseException(401, "Pairing required");
         return fetchServerInfo(true, false);
+    }
+
+    public ComputerDetails probePairedHost() throws IOException, XmlPullParserException {
+        if (serverCert == null) throw new HostHttpResponseException(401, "Pairing required");
+        return getComputerDetails(fetchServerInfo(false, false));
     }
 
     private ServerInfoResponse fetchServerInfo(boolean likelyOnline, boolean allowPairingFallback)

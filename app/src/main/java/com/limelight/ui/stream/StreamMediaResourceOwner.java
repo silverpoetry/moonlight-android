@@ -43,6 +43,12 @@ public final class StreamMediaResourceOwner {
 
         int getLastFrameNumber();
 
+        default long getLastPresentedNanos() { return 0; }
+
+        default long getLastOutputNanos() { return 0; }
+
+        default void requestStalledOutputRecovery() {}
+
         int getActiveVideoFormat();
 
         int getAverageEndToEndLatency();
@@ -197,6 +203,21 @@ public final class StreamMediaResourceOwner {
     }
 
     @MainThread
+    public void requestStalledOutputRecovery() {
+        if (!destroyed) videoResource.requestStalledOutputRecovery();
+    }
+
+    @MainThread
+    public long getLastPresentedNanos() {
+        return destroyed ? 0 : videoResource.getLastPresentedNanos();
+    }
+
+    @MainThread
+    public long getLastOutputNanos() {
+        return destroyed ? 0 : videoResource.getLastOutputNanos();
+    }
+
+    @MainThread
     public int getLastFrameNumber() {
         return destroyed ? 0 : videoResource.getLastFrameNumber();
     }
@@ -286,6 +307,15 @@ public final class StreamMediaResourceOwner {
         public boolean isAvcSupported() {
             return renderer.isAvcSupported();
         }
+
+        @Override
+        public void requestStalledOutputRecovery() { renderer.requestStalledOutputRecovery(); }
+
+        @Override
+        public long getLastPresentedNanos() { return renderer.getLastPresentedNanos(); }
+
+        @Override
+        public long getLastOutputNanos() { return renderer.getLastOutputNanos(); }
 
         @Override
         public int getLastFrameNumber() {

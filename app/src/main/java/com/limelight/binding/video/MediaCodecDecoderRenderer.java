@@ -94,6 +94,19 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private long lastTimestampUs;
     private volatile int lastFrameNumber;
+    private volatile long lastPresentedNanos;
+    private volatile long lastOutputNanos;
+
+    public long getLastPresentedNanos() { return lastPresentedNanos; }
+    public long getLastOutputNanos() { return lastOutputNanos; }
+
+    /** Serialized with normal codec recovery on the next input/output buffer. */
+    public void requestStalledOutputRecovery() {
+        if (!stopping && foreground && renderTarget != null && renderTarget.isValid() &&
+                recoveryCoordinator.hasAttemptsRemaining(CR_MAX_TRIES)) {
+            recoveryCoordinator.request(CodecRecoveryCoordinator.RecoveryType.RESTART);
+        }
+    }
 
     public int getLastFrameNumber() {
         return lastFrameNumber;
@@ -323,6 +336,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         videoDecoder.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT);
 
+        // Observe actual presentation. Some vendor codecs batch callbacks, so
+        // keep the output timestamp separately as a bounded fallback.
+        videoDecoder.setOnFrameRenderedListener((codec, pts, nanos) -> {
+            if (codec == videoDecoder) lastPresentedNanos = nanos;
+        }, new Handler(android.os.Looper.getMainLooper()));
         // Start the decoder
         videoDecoder.start();
     }
@@ -786,6 +804,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 try {
                     videoDecoder.releaseOutputBuffer(nextOutputBuffer, frameTimeNanos);
 
+                    lastOutputNanos = System.nanoTime();
                     lastRenderedFrameTimeNanos = frameTimeNanos;
                     statisticsTracker.recordRenderedFrame();
                 } catch (IllegalStateException ignored) {
@@ -882,6 +901,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                     videoDecoder.releaseOutputBuffer(lastIndex, System.nanoTime());
                                 }
 
+                                lastOutputNanos = System.nanoTime();
                                 statisticsTracker
                                         .recordRenderedFrame();
                             }

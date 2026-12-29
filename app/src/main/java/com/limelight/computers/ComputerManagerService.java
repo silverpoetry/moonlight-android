@@ -350,12 +350,16 @@ public class ComputerManagerService extends Service {
 
         /** Read-only. Does not take ownership of the launcher's polling subscription. */
         public HostRuntimeSnapshot probeHostForRecovery(HostId hostId) throws InterruptedException {
+            return probeHostForRecovery(hostId, null);
+        }
+
+        public HostRuntimeSnapshot probeHostForRecovery(HostId hostId, Network route) throws InterruptedException {
             HostRuntimeSlot slot = findHostSlot(hostId.getValue());
             if (slot == null || !slot.networkLock.tryLock(1, TimeUnit.SECONDS)) return null;
             try {
                 if (!isRegistered(slot)) return null;
                 HostRuntimeSnapshot source = slot.snapshot;
-                HostRuntimeObservation result = pollRuntimeHost(source, false);
+                HostRuntimeObservation result = pollRuntimeHost(source, false, route);
                 if (result == null || !isRegistered(slot)) return null;
                 return HostRuntimeMergePolicy.merge(slot.snapshot, result);
             } finally {
@@ -989,7 +993,9 @@ public class ComputerManagerService extends Service {
             // If this PC is currently online at this address, extend the timeouts to allow more time for the PC to respond.
             boolean isLikelyOnline = details.state == ComputerDetails.State.ONLINE && address.equals(details.activeAddress);
 
-            ComputerDetails newDetails = http.getComputerDetails(isLikelyOnline);
+            http.useRoute(batch.route);
+            ComputerDetails newDetails = batch.route == null ? http.getComputerDetails(isLikelyOnline)
+                    : http.probePairedHost();
 
             // Check if this is the PC we expected
             if (newDetails.uuid == null) {
@@ -1031,6 +1037,12 @@ public class ComputerManagerService extends Service {
     private HostReachabilityCoordinator.Result<ComputerDetails>
             parallelPollPcWithEndpoint(ComputerDetails details)
             throws InterruptedException {
+        return parallelPollPcWithEndpoint(details, null);
+    }
+
+    private HostReachabilityCoordinator.Result<ComputerDetails>
+            parallelPollPcWithEndpoint(ComputerDetails details, Network route)
+            throws InterruptedException {
         HostReachabilityPlan plan = HostReachabilityPlan.create(
                 toHostEndpoint(
                         HostEndpoint.Kind.LOCAL_IPV4,
@@ -1044,7 +1056,7 @@ public class ComputerManagerService extends Service {
                 toHostEndpoint(
                         HostEndpoint.Kind.LOCAL_IPV6,
                         details.ipv6Address));
-        return reachabilityCoordinator.probe(plan, new EndpointProbeBatch(details));
+        return reachabilityCoordinator.probe(plan, new EndpointProbeBatch(details, route));
     }
 
     private final class EndpointProbeBatch implements HostReachabilityCoordinator.Probe<ComputerDetails> {
@@ -1056,7 +1068,10 @@ public class ComputerManagerService extends Service {
         private final List<NvHTTP> requests = new ArrayList<>();
         private boolean canceled;
 
-        private EndpointProbeBatch(ComputerDetails details) {
+        private final Network route;
+
+        private EndpointProbeBatch(ComputerDetails details, Network route) {
+            this.route = route;
             uuid = details.uuid;
             state = details.state;
             activeAddress = details.activeAddress;
@@ -1274,11 +1289,17 @@ public class ComputerManagerService extends Service {
             HostRuntimeSnapshot snapshot,
             boolean populateNewExternalEndpoint)
             throws InterruptedException {
+        return pollRuntimeHost(snapshot, populateNewExternalEndpoint, null);
+    }
+
+    private HostRuntimeObservation pollRuntimeHost(
+            HostRuntimeSnapshot snapshot, boolean populateNewExternalEndpoint, Network route)
+            throws InterruptedException {
         ComputerDetails pollInput =
                 LegacyHostRuntimeAdapter.toComputerDetails(snapshot);
         LimeLog.info("Starting host reachability poll");
         HostReachabilityCoordinator.Result<ComputerDetails> result =
-                parallelPollPcWithEndpoint(pollInput);
+                parallelPollPcWithEndpoint(pollInput, route);
         LimeLog.info("Host reachability poll completed: " +
                 (result == null ? "offline" : "online"));
         if (result == null) {

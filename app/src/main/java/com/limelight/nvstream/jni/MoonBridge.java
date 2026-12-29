@@ -457,6 +457,12 @@ public class MoonBridge {
 
     public static native void stopConnection();
 
+    public static native void stopConnectionForLostRoute();
+
+    public static native int getVideoPacketProgress();
+
+    public static native void requestRecoveryFrame();
+
     public static native void interruptConnection();
 
     public static native void sendMouseMove(short deltaX, short deltaY);

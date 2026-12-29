@@ -63,6 +63,20 @@ public final class StreamSessionControllerTest {
     }
 
     @Test
+    public void retirementIsSignalledOnlyAfterTransportStopAndLateObserversAlsoRun() {
+        QueuedExecutor executor = new QueuedExecutor();
+        StreamSessionController controller = new StreamSessionController(
+                new FakeConnection(), new RecordingListener(), executor);
+        List<Boolean> results = new ArrayList<>();
+        controller.stop();
+        controller.whenStopped(results::add);
+        assertTrue(results.isEmpty());
+        executor.runNext();
+        controller.whenStopped(results::add);
+        assertEquals(java.util.Arrays.asList(true, true), results);
+    }
+
+    @Test
     public void terminationRequiresExplicitCleanup() {
         FakeConnection connection = new FakeConnection();
         RecordingListener listener = new RecordingListener();
@@ -208,6 +222,9 @@ public final class StreamSessionControllerTest {
 
         assertEquals(1, connection.stopCount);
         assertEquals(SessionState.FAILED, controller.getState());
+        List<Boolean> results = new ArrayList<>();
+        controller.whenStopped(results::add);
+        assertEquals(java.util.Collections.singletonList(false), results);
         assertFalse(controller.stop());
     }
 

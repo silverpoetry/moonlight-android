@@ -92,25 +92,37 @@ public final class AndroidStreamSessionCoordinator {
     }
 
     @MainThread
+    void afterRetirement(java.util.function.Consumer<Boolean> action) {
+        StreamSessionController previous = retiring.get();
+        if (previous == null) action.accept(true);
+        else previous.whenStopped(ok -> mainHandler.post(() -> action.accept(ok)));
+    }
+
+    @MainThread
     public BeginResult begin(
             Activity activity,
             StreamLaunchRequest request,
             Listener listener) {
-        return begin(activity, request, listener, false);
+        return begin(activity, request, listener, false, null);
     }
 
     @MainThread
     BeginResult resume(Activity activity, StreamLaunchRequest request, Listener listener) {
+        return resume(activity, request, listener, null);
+    }
+
+    @MainThread
+    BeginResult resume(Activity activity, StreamLaunchRequest request, Listener listener, Network route) {
         if (request.getHostId() == null || request.getHostId().trim().isEmpty() ||
                 request.getServerCertificate() == null) {
             throw new IllegalArgumentException("Resume requires a paired host");
         }
         if (!canResume()) return new BeginResult(BeginOutcome.ALREADY_ACTIVE, null, null);
-        return begin(activity, request, listener, true);
+        return begin(activity, request, listener, true, route);
     }
 
     private BeginResult begin(Activity activity, StreamLaunchRequest request,
-                              Listener listener, boolean resumeOnly) {
+                              Listener listener, boolean resumeOnly, Network route) {
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(listener, "listener");
@@ -125,6 +137,7 @@ public final class AndroidStreamSessionCoordinator {
         try {
             CoordinatingListener callbacks = new CoordinatingListener(activity, listener);
             session = AndroidPreparedStreamSessionFactory.create(activity, request, callbacks, resumeOnly);
+            if (route != null) session.getConnection().prepareRecovery(route);
             activeSession = session;
             claimed = false;
             callbacks.arm(session);
@@ -367,7 +380,7 @@ public final class AndroidStreamSessionCoordinator {
                         session.getToken(),
                         StreamInitialOrientation.from(
                                 session.getVideoSettings()));
-                if (activeSession == session && !claimed) {
+                if (activeSession == session && session.getState() == AndroidPreparedStreamSession.State.READY) {
                     scheduleHandoffTimeout(
                             session,
                             externalListener);

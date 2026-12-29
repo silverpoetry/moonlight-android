@@ -81,6 +81,18 @@ public final class StreamRenderSurfaceController
         surfaceHolder.addCallback(this);
     }
 
+    /** Rebinding a live holder does not generate another surfaceCreated callback. */
+    @MainThread
+    public void adoptExistingSurface() {
+        checkActive();
+        Surface surface = surfaceHolder.getSurface();
+        if (bound && surface != null && surface.isValid()) {
+            state.onCreated();
+            configureSurfaceFrameRate(surface);
+            state.onChanged(true);
+        }
+    }
+
     @MainThread
     public void startIfReady() {
         Host activeHost = host;

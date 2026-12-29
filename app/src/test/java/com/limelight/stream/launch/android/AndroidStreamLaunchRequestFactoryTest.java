@@ -55,6 +55,21 @@ public final class AndroidStreamLaunchRequestFactoryTest {
                 request.getServerCertificate());
     }
 
+    @Test
+    public void probeCannotSurviveAClientOrPinnedIdentityChange() {
+        HostRuntimeSnapshot saved = host(new HostEndpoint(
+                HostEndpoint.Kind.MANUAL, "desk.example.test", 47989));
+        NvApp app = new NvApp("Desktop", 7, false);
+        byte[] expected = "pinned".getBytes(StandardCharsets.UTF_8);
+        RecoveryTarget original = new RecoveryTarget("host-id", "client-id", expected, app);
+        assertTrue(original.stillPaired(saved, "client-id"));
+        org.junit.Assert.assertFalse(original.stillPaired(saved, "other-client"));
+        org.junit.Assert.assertFalse(new RecoveryTarget("other-host", "client-id", expected, app)
+                .stillPaired(saved, "client-id"));
+        org.junit.Assert.assertFalse(new RecoveryTarget("host-id", "client-id", new byte[]{1}, app)
+                .stillPaired(saved, "client-id"));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsSnapshotWithoutActiveEndpoint()
             throws Exception {

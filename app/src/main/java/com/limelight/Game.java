@@ -125,6 +125,7 @@ import com.limelight.stream.launch.android.AndroidStreamLaunchContract;
 import com.limelight.stream.launch.android.AndroidStreamSessionCoordinator;
 import com.limelight.stream.launch.android.StreamHealthMonitor;
 import com.limelight.stream.launch.android.StreamRecoveryActivity;
+import com.limelight.stream.launch.android.PlayerRecovery;
 import com.limelight.utils.BackNavigationRegistration;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.StreamOrientationController;
@@ -176,7 +177,7 @@ import java.util.List;
 
 public abstract class Game extends BaseActivity implements OnGenericMotionListener,
         OnTouchListener, EvdevListener,
-        GameGestures, StreamInputGateway,
+        GameGestures, StreamInputGateway, PlayerRecovery.Host,
         StreamUiActions, GameMenuHostProvider,
         StreamGameMenuHost.Actions,
         UsbDriverService.UsbDriverStateListener, View.OnKeyListener {
@@ -240,7 +241,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     private String appName;
     private String streamHost;
     private long streamStartElapsedMs;
-    private StreamHealthMonitor streamHealth;
+    private PlayerRecovery recovery;
     private boolean streamForeground;
     private boolean recoverOnResume;
     private NvApp app;
@@ -408,6 +409,16 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
         connManager=(ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
 
+        recovery = new PlayerRecovery(this, this, streamSessionCoordinator, preparedSession.getRequest(),
+                getIntent().getIntExtra(AndroidStreamLaunchContract.EXTRA_RECOVERY_ATTEMPTS, 0));
+        backNavigationRegistration =
+                BackNavigationRegistration.register(this, this::handleStreamBackPressed);
+        bindSession(false);
+    }
+
+    /** Rebuild only objects that hold a particular transport, decoder or input sink. */
+    @SuppressLint("ClickableViewAccessibility")
+    private void bindSession(boolean replacement) {
         connectingIndicator =
                 new AndroidStreamConnectingIndicator(this);
 
@@ -445,8 +456,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                 gameMenuController,
                 this);
         decoderCrashTracker = preparedSession.getDecoderCrashTracker();
-        backNavigationRegistration =
-                BackNavigationRegistration.register(this, this::handleStreamBackPressed);
 
         boolean useEntireDisplay =
                 StreamWindowPolicy.shouldUseEntireDisplay(
@@ -771,12 +780,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                         this,
                         notificationOverlayView,
                         overlayVisibilityController);
-        streamHealth = new StreamHealthMonitor(mainHandler, connManager,
-                mediaResourceOwner::getLastFrameNumber, () -> {
-                    if (isSessionConnected()) {
-                        sessionPresentationController.onConnectionTerminated(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC);
-                    }
-                });
         sessionPresentationController =
                 new StreamSessionPresentationController(
                         new AndroidStreamSessionPresentationHost(
@@ -789,7 +792,10 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                                 warningPresenter,
                                 hdrModeController,
                                 nativeCursorController,
-                                this::stopConnection,
+                                () -> {
+                                    if (!isFinishing()) recovery.markTransportLost();
+                                    stopConnection();
+                                },
                                 this::onSessionConnected,
                                 this::recoverInterruptedStream),
                         failureDiagnostics,
@@ -859,6 +865,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
                                 () -> sessionDependenciesReady,
                                 this::stopConnection));
         renderSurfaceController.bind();
+        if (replacement) renderSurfaceController.adoptExistingSurface();
 
         //外接显示器模式
         if (streamDisplaySettings.isExternalDisplayEnabled()) {
@@ -883,6 +890,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         }
         sessionDependenciesReady = true;
         renderSurfaceController.startIfReady();
+        if (replacement && streamForeground) inputLifecycleController.resume();
     }
 
     @Override
@@ -1144,13 +1152,21 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
     @Override
     protected void onDestroy() {
-        if (streamHealth != null) streamHealth.stop();
+        if (recovery != null) recovery.destroy();
+        unregisterInputGateway();
+        releaseSessionBindings();
+        if (systemUiController != null) systemUiController.destroy();
+        if (backNavigationRegistration != null) backNavigationRegistration.unregister();
+        streamSessionCoordinator = null;
+        super.onDestroy();
+    }
+
+    private void releaseSessionBindings() {
         sessionDependenciesReady = false;
         if (virtualControlsRoot != null) {
             virtualControlsRoot.removeOnLayoutChangeListener(
                     virtualControlLayoutListener);
         }
-        unregisterInputGateway();
         cancelPendingUiCallbacks();
         if (preparedSession != null &&
                 sessionCallbackRouter != null &&
@@ -1170,10 +1186,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         if (sessionPresentationController != null) {
             sessionPresentationController.destroy();
             sessionPresentationController = null;
-        }
-        if (systemUiController != null) {
-            systemUiController.destroy();
-            systemUiController = null;
         }
         if (connectingIndicator != null) {
             connectingIndicator.destroy();
@@ -1219,10 +1231,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         if (mediaResourceOwner != null) {
             mediaResourceOwner.destroy();
             mediaResourceOwner = null;
-        }
-        if (backNavigationRegistration != null) {
-            backNavigationRegistration.unregister();
-            backNavigationRegistration = null;
         }
         if (clipboardFileTransferController != null) {
             clipboardFileTransferController.destroy();
@@ -1276,14 +1284,13 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
             streamSessionCoordinator.release(preparedSession);
             preparedSession = null;
         }
-        streamSessionCoordinator = null;
-        super.onDestroy();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         streamForeground = true;
+        if (recovery != null) recovery.resume();
         if (recoverOnResume && !isInPictureInPictureMode()) {
             recoverOnResume = false;
             if (startNetworkRecovery()) return;
@@ -1291,7 +1298,6 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
             finish();
             return;
         }
-        if (streamHealth != null && streamStartElapsedMs > 0 && isSessionConnected()) streamHealth.start();
 
         if (streamSettingsSession != null && settingsAtPause != null) {
             SettingsRepositorySnapshot currentSettings =
@@ -1313,7 +1319,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     @Override
     protected void onPause() {
         streamForeground = false;
-        if (streamHealth != null) streamHealth.stop();
+        if (recovery != null) recovery.suspendPlayer();
         if (floatingControlController != null) {
             floatingControlController.cancelActiveInput();
         }
@@ -1358,6 +1364,11 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
         if (clipboardFileTransferController != null &&
                 clipboardFileTransferController.isSelectingDirectory()) {
+            return;
+        }
+
+        if (recovery != null && recovery.isRecovering()) {
+            finish();
             return;
         }
 
@@ -1475,6 +1486,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
             super.finish();
             return;
         }
+        if (recovery != null) recovery.destroy();
         streamExitReason = StreamExitReason.USER;
         getPendingStreamReconnectStore().clear();
         getPendingClipboardFilePullStore().clear();
@@ -1532,21 +1544,29 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         }
     };
 
+    private boolean consumeRecoveryKey(KeyEvent event) {
+        if (recovery == null || !recovery.blocksInput() || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP ||
+                event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) return false;
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
+                event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) finish();
+        return true;
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        return keyboardInputController.handleKeyDown(event) ||
+        return consumeRecoveryKey(event) || keyboardInputController.handleKeyDown(event) ||
                 super.onKeyDown(keyCode, event);
     }
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        return keyboardInputController.handleKeyUp(event) ||
+        return consumeRecoveryKey(event) || keyboardInputController.handleKeyUp(event) ||
                 super.onKeyUp(keyCode, event);
     }
 
     @Override
     public boolean onKeyMultiple(int keyCode, int repeatCount, KeyEvent event) {
-        return keyboardInputController.handleKeyMultiple(event) ||
+        return consumeRecoveryKey(event) || keyboardInputController.handleKeyMultiple(event) ||
                 super.onKeyMultiple(keyCode, repeatCount, event);
     }
 
@@ -1690,6 +1710,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     // Returns true if the event was consumed
     // NB: View is only present if called from a view callback
     private boolean handleMotionEvent(View view, MotionEvent event) {
+        if (recovery != null && recovery.blocksInput()) return true;
         // Pass through mouse/touch/joystick input if we're not grabbing
         if (inputCaptureController == null ||
                 !inputCaptureController.isInputGrabbed() ||
@@ -1735,12 +1756,14 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     }
 
     private void stopConnection() {
-        if (streamHealth != null) streamHealth.stop();
         if (floatingControlController != null) {
             floatingControlController.cancelActiveInput();
         }
         if (streamInputController != null) {
             streamInputController.cancelActiveInput();
+        }
+        if (conn != null && sessionController != null && sessionController.getState().needsStop()) {
+            conn.setInputSuspended(true);
         }
         if (sessionController != null && sessionController.stop()) {
             hdrModeController.clearWindowState();
@@ -1777,8 +1800,12 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         if (!canPresentSessionUi() || streamExitReason != StreamExitReason.NONE) return false;
         StreamLaunchRequest source = preparedSession.getRequest();
         if (source.getHostId() == null || source.getServerCertificate() == null) return false;
-        int attempts = streamHealth.isStable() ? 0 :
-                getIntent().getIntExtra(AndroidStreamLaunchContract.EXTRA_RECOVERY_ATTEMPTS, 0);
+        // An external display owns a second window. Retain the full handoff
+        // there, and as a debug control for comparing both recovery paths.
+        if (externalDisplayController == null &&
+                !(BuildConfig.DEBUG && getIntent().getBooleanExtra("testFullHandoff", false)) &&
+                recovery.interrupt()) return true;
+        int attempts = getIntent().getIntExtra(AndroidStreamLaunchContract.EXTRA_RECOVERY_ATTEMPTS, 0);
         try {
             startActivity(StreamRecoveryActivity.intentFor(this, source, attempts));
         } catch (RuntimeException error) {
@@ -1791,9 +1818,67 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
         return true;
     }
 
+    @Override
+    public void onTransportStall() {
+        if (isSessionConnected() && !hostQuitRequested && streamExitReason == StreamExitReason.NONE) {
+            sessionPresentationController.onConnectionTerminated(MoonBridge.ML_ERROR_NO_VIDEO_TRAFFIC);
+        }
+    }
+
+    @Override
+    public void retireStream() {
+        getPendingStreamReconnectStore().clear();
+        cancelPendingStreamBackExit();
+        gameMenuController.dismiss();
+        virtualControlsController.hideAll();
+        sessionPresentationController.suppressFailurePresentation();
+        preparedSession.detach(sessionCallbackRouter, performanceOverlayController);
+        sessionCallbackRouter.destroy();
+        stopConnection();
+        streamSessionCoordinator.release(preparedSession);
+    }
+
+    @Override
+    public void attachReplacement(AndroidPreparedStreamSession replacement) {
+        // Keep the Activity, its SurfaceView, viewport transforms and orientation.
+        // Listeners captured by the retired connection cannot target this one.
+        releaseSessionBindings();
+        preparedSession = replacement;
+        streamVideoSettings = replacement.getVideoSettings();
+        bindSession(true);
+    }
+
+    @Override
+    public void abandonRecovery() {
+        if (canPresentSessionUi()) {
+            UiToast.makeText(this, R.string.recovery_rejected, UiToast.LENGTH_SHORT).show();
+            finish();
+        }
+    }
+
+    @Override
+    public void freezeInput(boolean frozen) {
+        if (frozen) {
+            cancelPendingStreamBackExit();
+            if (streamInputController != null) streamInputController.cancelActiveInput();
+            if (floatingControlController != null) floatingControlController.cancelActiveInput();
+            if (keyboardInputController != null) keyboardInputController.resetModifierState();
+        }
+        if (conn != null) conn.setInputSuspended(frozen);
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public long lastPresentedFrameNanos() {
+        return mediaResourceOwner == null ? 0 : mediaResourceOwner.getLastPresentedNanos();
+    }
+
+    public boolean isRecoveringStream() {
+        return recovery != null && recovery.isRecovering();
+    }
+
     private void onSessionConnected() {
         streamStartElapsedMs = SystemClock.elapsedRealtime();
-        if (streamForeground) streamHealth.start();
+        recovery.connected(preparedSession);
         applyPersistentStreamControls();
         if (streamUiSettingsState.get().isMicrophoneEnabled() && !isMicUplinkActive()) {
             microphoneController.toggle();
@@ -2081,6 +2166,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
     @Override
     public boolean onKey(View view, int keyCode, KeyEvent keyEvent) {
+        if (consumeRecoveryKey(keyEvent)) return true;
         if (keyEvent.getAction() == actionMultiple()) {
             return keyboardInputController
                     .handleKeyMultiple(keyEvent);
@@ -2116,6 +2202,10 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
     }
 
     public void handleStreamBackPressed() {
+        if (isRecoveringStream()) {
+            finish();
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         boolean exitIsArmed = lastBackPressedElapsedMs != 0 &&
                 now - lastBackPressedElapsedMs <=
@@ -2522,7 +2612,9 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
             event.setSource(0);
             sendKeyEvent(event);
         }
+        NvConnection owner = conn;
         streamView.postDelayed(() -> {
+            if (conn != owner || !isInputReady()) return;
             for (int index = chord.length - 1; index >= 0; index--) {
                 KeyEvent event = new KeyEvent(
                         KeyEvent.ACTION_UP, chord[index]);
@@ -2539,7 +2631,7 @@ public abstract class Game extends BaseActivity implements OnGenericMotionListen
 
     @Override
     public boolean isInputReady() {
-        return isSessionConnected();
+        return isSessionConnected() && !recovery.blocksInput();
     }
 
     @Override
